@@ -12,12 +12,12 @@ This file adds only what those leave open, plus kajo-specific rules. Every rule 
 
 ## 1. Toolchain
 
-- The Go version is pinned in `go.mod` (`go` and `toolchain` lines).
+- The Go version is pinned in `go.mod` (`go 1.27` and `toolchain go1.27.4`).
 - **Binaries** are built with `CGO_ENABLED=0` (`go build`, `make dist`; D001).
 - **Tests** run with cgo on, because `-race` needs it. The Makefile never exports `CGO_ENABLED` globally.
-- golangci-lint v2 is installed once, at a version pinned in the Makefile, into the gitignored `.bin/` with `GOBIN=$(CURDIR)/.bin go install …@vX.Y.Z`. It stays out of `go.mod`, and checks don't recompile it.
+- golangci-lint v2 (`v2.13.0+`, the first v2 line supporting Go 1.27) is installed once, at a version pinned in the Makefile, into the gitignored `.bin/` with `GOBIN=$(CURDIR)/.bin go install …@vX.Y.Z`. It stays out of `go.mod`, and checks don't recompile it.
 - **`make fmt`** applies formatting: gofumpt + goimports through `golangci-lint fmt`.
-- **`make check`** is the Fast check. It is read-only and works offline: `golangci-lint fmt --diff`, `go vet ./...`, `golangci-lint run`, `go test -race -short ./...`.
+- **`make check`** is the Fast check. It is read-only and works offline: `golangci-lint fmt --diff`, `go vet ./...`, `go fix -diff ./...`, `golangci-lint run`, `go test -race -short ./...`.
 - **`make check-full`** adds:
   - `go mod tidy -diff`;
   - integration tests on Linux Docker;
@@ -49,6 +49,8 @@ This file adds only what those leave open, plus kajo-specific rules. Every rule 
   Adapters (Docker, Caddy admin, SQLite, ssh, git, the clock) only do I/O. Pure functions are tested first.
 - **Typed string enums** (`type OpState string` plus constants) for values that cross JSON or SQL, so they stay readable there. Switches over them are exhaustive (`exhaustive`).
 - **Generics** only when they remove real duplication across two or more types today.
+- **Optional pointer fields:** use `new(expr)` (e.g., `new(int64(512))`) instead of `ptr[T]` helper functions.
+- **IDs:** use stdlib `uuid` (`uuid.NewV7()` for time-ordered IDs such as operations and releases; `uuid.NewV4()` otherwise). No third-party UUID packages.
 
 ## 4. Errors
 
@@ -56,7 +58,7 @@ This file adds only what those leave open, plus kajo-specific rules. Every rule 
 - **Handle each error once:** log it or return it, never both.
 - **User-facing failures are `*api.Error`:** code, message, hint and next commands. Any package that hits a known condition (`deploy_locked`, `manifest_invalid`) returns one directly.
 - **Unexpected errors** stay plain wrapped errors. At the edge (a daemon handler or the CLI) they become `internal`: the full error is logged, and the client sees no internals.
-- **Compare errors** with `errors.Is` and `errors.As`, never by string (`errorlint`). Add a sentinel or a custom type only when a caller branches on it.
+- **Compare errors** with `errors.Is` and `errors.AsType[T]`, never by string (`errorlint`, `go fix`). Add a sentinel or a custom type only when a caller branches on it.
 - **Closing:**
   - Closing a reader in a `defer` (`resp.Body`, `rows`, a file opened for reading) may ignore the error. `.golangci.yml` excludes these, so they need no `//nolint`.
   - Closing anything written to (files, uploads, tar writers) must check the error, because that is where write failures surface.
@@ -65,10 +67,10 @@ This file adds only what those leave open, plus kajo-specific rules. Every rule 
 ## 5. Context, concurrency and time
 
 - **Context:** `ctx context.Context` is the first parameter of anything that does I/O or may block. It is never stored in a struct. `context.Background()` appears only in `main` and daemon startup; tests use `t.Context()`.
-- **Every goroutine has an owner** that waits for it (`errgroup` or `sync.WaitGroup`) and can stop it (ctx). No fire-and-forget goroutines.
+- **Every goroutine has an owner** that waits for it (`errgroup` or `sync.WaitGroup`) and can stop it (ctx). Prefer `wg.Go(fn)` over manual `wg.Add(1)` and `defer wg.Done()`. No fire-and-forget goroutines.
 - **Every external call has a deadline:** Docker calls take ctx, HTTP clients have timeouts, and ssh and git run under `exec.CommandContext`.
 - **Mutexes** sit directly above the fields they guard, with a comment. The lock order is environment lock → routing lock (D017). Never hold a mutex across network I/O; operation locks are the designed exception.
-- **Time:** logic that depends on time takes a `now func() time.Time`. Store and return UTC. Durations are `time.Duration`, never bare integers.
+- **Time:** logic that depends on time takes a `now func() time.Time`. Store and return UTC. Durations are `time.Duration`, never bare integers. Concurrent time-dependent logic (timeouts, rate-limiter windows, retries) is tested with `testing/synctest` rather than real sleeps.
 
 ## 6. Logging, output and secrets
 
@@ -86,12 +88,12 @@ This file adds only what those leave open, plus kajo-specific rules. Every rule 
 
 - **Routing:** stdlib `net/http` patterns (`"POST /v1/apps/{app}/envs/{env}/deploys"`), no router framework.
 - **Handlers are thin:** decode → call one function → encode. They use the single set of `decode`, `writeJSON` and `writeError` helpers in `internal/daemon`.
-- **Request bodies:** every body goes through `http.MaxBytesReader`, and JSON is decoded with `DisallowUnknownFields`. Input is validated there and trusted inward.
+- **Request bodies:** every body goes through `http.MaxBytesReader`, and JSON uses `encoding/json/v2` (`json.UnmarshalRead` with `json.RejectUnknownMembers(true)`, `json.MarshalWrite`); avoid `encoding/json` v1 except where a third-party SDK type requires it. Input is validated there and trusted inward.
 - **Server timeouts:**
   - Set `ReadHeaderTimeout` and `IdleTimeout` on `http.Server`.
   - **Never set `WriteTimeout` or `ReadTimeout` on the server:** they would cut SSE streams (operation events, followed logs) and large uploads.
   - Per-route limits use a request `context.WithTimeout` or `http.ResponseController` deadlines.
-- **API types:** snake_case JSON tags; `omitempty` only where absence means something; times as `time.Time` (RFC 3339, UTC). Changes are additive only (D016).
+- **API types:** snake_case JSON tags; `omitzero` (or `omitempty` on slices/maps only where empty and nil differ) instead of plain `omitempty`, since `omitempty` does not omit zero `time.Time` values; times as `time.Time` (RFC 3339, UTC). Changes are additive only (D016).
 - **Outgoing requests** carry ctx (`noctx`) and always close the response body (`bodyclose`).
 
 ## 8. Persistence
@@ -133,7 +135,8 @@ The daemon runs as root, so these are strict.
   - `t.Run` and readable case names;
   - `t.Parallel()` where safe;
   - `t.Helper()`;
-  - `t.TempDir()` and `t.Context()`.
+  - `t.TempDir()` and `t.Context()`;
+  - `t.Output()` (for wiring test `slog` handlers without noisy stdout) and `testing/synctest` (for deterministic concurrent/timer tests without sleeps).
 - **Golden files** live in `testdata/`, for rendered Caddy config and CLI `--json` output. Refresh them with `go test ./... -update`.
 - **Integration tests** carry the `integration` build tag, need Linux Docker, and run only in `make test-integration`. Unit tests never touch Docker, the network or the real clock.
 - **Black-box first:** `package foo_test` tests exported behavior; in-package tests cover only unexported pure logic.
@@ -158,7 +161,8 @@ The daemon runs as root, so these are strict.
 | Rule | Enforced by |
 | --- | --- |
 | Formatting and imports | `golangci-lint fmt --diff` (gofumpt, goimports) |
-| Import direction, `os/exec` allowlist, banned packages (`io/ioutil`, `log`, `github.com/pkg/errors`, testify) | `depguard` |
+| Import direction, `os/exec` allowlist, banned packages (`io/ioutil`, `log`, `github.com/pkg/errors`, `github.com/google/uuid`, `encoding/json` v1 outside third-party adapters, testify) | `depguard` |
+| Modern Go 1.27 idioms (`errors.AsType`, `wg.Go`, `new(expr)`, `omitzero`, `t.Context`) | `go fix -diff ./...` |
 | Env only in the two config files; output only in `internal/cli` | `forbidigo` |
 | Error wrapping and comparison; unchecked errors (read-side `Close` excluded) | `errorlint`, `errcheck` |
 | Context on outgoing requests; closed bodies | `noctx`, `bodyclose` |
