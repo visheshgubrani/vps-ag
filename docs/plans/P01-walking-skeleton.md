@@ -2,7 +2,7 @@
 
 Format: 4
 Kind: feature
-Approved: pending
+Approved: P01-T01–T08 (user, 2026-12-06)
 Depends on: none
 Touches: `go.mod`, `go.sum`, `cmd/kajo/`, `internal/`, `examples/hello/`, `Makefile`, `.golangci.yml`, `.gitignore`, `AGENTS.md`
 Read: D001, D002, D004, D005, D006, D011, D012, D013, D014, D015, D016, D017, D020, D021, D022, D023, D024, D025, D026, D029; `docs/DATA-MODEL.md`; `docs/GO.md`; PRODUCT.md areas SERVER, ISOLATION, APP, ROUTING, OBSERVE, AGENT-1–3

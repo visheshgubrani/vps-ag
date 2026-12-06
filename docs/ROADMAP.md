@@ -20,7 +20,7 @@ Constraints:
 
 | ID | Phase | Status | Plan |
 | --- | --- | --- | --- |
-| P01 | Walking skeleton | planned | [plan](plans/P01-walking-skeleton.md) |
+| P01 | Walking skeleton | approved | [plan](plans/P01-walking-skeleton.md) |
 | P02 | Releases and rollback | planned | — |
 | P03 | Image deploys | planned | — |
 | P04 | Env, secrets and environments | planned | — |
