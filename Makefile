@@ -31,9 +31,10 @@ test:
 # Fast check: read-only and offline.
 check: lint test
 
-# Integration tests need Docker on Linux.
+# Integration tests need Docker on Linux. Packages run one at a time, because
+# boot recovery removes every kajo-managed container it doesn't know about.
 test-integration:
-	go test -race -tags integration -count=1 -timeout 30m ./...
+	go test -race -tags integration -count=1 -p 1 -timeout 30m ./...
 
 check-full: check
 	go mod tidy -diff

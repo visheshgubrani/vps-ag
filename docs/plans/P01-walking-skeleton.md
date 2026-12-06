@@ -199,7 +199,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - `make dist` cross-compiles linux/amd64, linux/arm64 and darwin/arm64.
   - `.golangci.yml` enables the linters in GO.md §12: `depguard` encodes the import direction and the `os/exec` allowlist, and `forbidigo` encodes the env and output bans. A deliberate violation of each ban fails `make check`.
   - `make fmt`, `make check` and `make check-full` behave as GO.md §1 says and pass on the scaffold. AGENTS.md lists them as verified commands.
-- [ ] P01-T03 Build the daemon core: store, HTTPS, tokens, operations
+- [x] P01-T03 Build the daemon core: store, HTTPS, tokens, operations
   Done when: C9, C10, C16, C23 and C27 hold, tested for:
   - a wrong cert rejected;
   - 401 on a bad token, 429 on the 11th failure;

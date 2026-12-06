@@ -1,0 +1,58 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"uuid"
+)
+
+// Server is the single server row.
+type Server struct {
+	ID          string
+	Name        string
+	PublicIP    string
+	NetworkPool string
+	APIPort     int
+}
+
+// EnsureServer returns the server row, creating it with name if missing.
+func (s *Store) EnsureServer(ctx context.Context, name string) (Server, error) {
+	srv, err := s.Server(ctx)
+	if !errors.Is(err, ErrNotFound) {
+		return srv, err
+	}
+	id := uuid.NewV4()
+	if _, err := s.w.ExecContext(ctx,
+		`INSERT INTO server (id, name, created_at) VALUES (?, ?, ?)`, id.String(), name, ms(s.now())); err != nil {
+		return Server{}, fmt.Errorf("insert server: %w", err)
+	}
+	return s.Server(ctx)
+}
+
+// Server returns the server row, or ErrNotFound before install.
+func (s *Store) Server(ctx context.Context) (Server, error) {
+	var srv Server
+	var ip sql.NullString
+	err := s.r.QueryRowContext(ctx,
+		`SELECT id, name, public_ip, network_pool, api_port FROM server LIMIT 1`).
+		Scan(&srv.ID, &srv.Name, &ip, &srv.NetworkPool, &srv.APIPort)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Server{}, ErrNotFound
+	}
+	if err != nil {
+		return Server{}, fmt.Errorf("read server: %w", err)
+	}
+	srv.PublicIP = ip.String
+	return srv, nil
+}
+
+// SetServerSettings updates the settings install chose.
+func (s *Store) SetServerSettings(ctx context.Context, publicIP, pool string, apiPort int) error {
+	if _, err := s.w.ExecContext(ctx,
+		`UPDATE server SET public_ip = ?, network_pool = ?, api_port = ?`, nullStr(publicIP), pool, apiPort); err != nil {
+		return fmt.Errorf("update server: %w", err)
+	}
+	return nil
+}

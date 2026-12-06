@@ -36,7 +36,12 @@ flowchart LR
 | `cmd/kajo` | the binary's entry point |
 | `internal/cli` | CLI verbs, flags, output, errors, exit codes, contexts file |
 | `internal/api` | API types, error codes with their exit and HTTP codes, connection strings (leaf) |
-| `internal/secret` | `secret.Value`, which never prints its value (leaf) |
+| `internal/secret` | `secret.Value`, which never prints its value; token generation and hashing (leaf) |
+| `internal/store` | SQLite state: connections, embedded migrations with snapshots, all queries, operation locks |
+| `internal/docker` | Docker Engine API client and kajo's object labels |
+| `internal/ops` | operation runner: start under lock, steps, capped log files, SSE follow, boot recovery |
+| `internal/install` | the daemon's self-signed API cert and the owner token |
+| `internal/daemon` | HTTPS API on 7443, token auth, per-IP lockout, SSE, process wiring |
 
 ## Glossary
 - **Server**: a VPS with the kajo daemon installed. Each server is independent; there is no central control plane.

@@ -35,7 +35,7 @@ func runCLI(t *testing.T, env cli.Env, stdin string, args ...string) run {
 	env.Stdin = strings.NewReader(stdin)
 	env.Stdout = &out
 	env.Stderr = &errOut
-	code := cli.Run(t.Context(), args, env)
+	code := cli.Run(t.Context(), args, env, nil)
 	return run{code: code, stdout: out.String(), stderr: errOut.String()}
 }
 

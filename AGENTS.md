@@ -17,7 +17,13 @@ Stack: Go (one static binary for CLI, MCP server and daemon), Docker Engine API,
 One owner per concern; search before adding shared code.
 - API contract, error codes and exit codes, connection strings → `internal/api`
 - Secret wrapper type → `internal/secret`
-- CLI verbs, output, errors and contexts → `internal/cli` (env only in `config.go`)
+- CLI verbs, output, errors, contexts and the pinned API client → `internal/cli` (env only in `config.go`)
+- SQLite state, migrations and every query → `internal/store`
+- Docker Engine access and kajo's labels → `internal/docker`
+- Operations, locks, op logs and boot recovery → `internal/ops`
+- API cert and owner token creation → `internal/install`
+- Daemon HTTP server, TLS, token auth, rate limiting, SSE and wiring → `internal/daemon` (env only in `config.go`)
+- Patterns: a mutating endpoint calls `ops.Runner.Start` with a `store.NewOp`; the lock is the operation row
 
 ## When you change
 - A CLI verb is added or changed → keep its `--json` shape and exit codes stable; from P05 on, add or update its MCP tool and the scope that guards it.
