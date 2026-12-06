@@ -40,7 +40,9 @@ flowchart LR
 - **Service**: one container type inside an app: `web` services serve HTTP through Caddy; `worker` services have no route.
 - **Manifest**: the `kajo.yaml` file in an app's repo that declares its services and per-environment overrides (D011).
 - **Deploy**: building or pulling an image and switching an environment's services to it.
-- **Release**: the immutable record a successful deploy leaves: image digest, resolved non-secret config, git SHA and actor (D019).
+- **Release**: the immutable record of one deploy's image digest, resolved non-secret config, git SHA and actor. It is created once the image exists, and a deploy that fails after its build leaves a `failed` release (D019, D025).
+- **Runtime generation**: the operation whose containers are serving an environment. Any operation that replaces containers starts a new one (D025).
+- **Resource**: a database or volume that belongs to an environment and outlives releases (D027).
 - **Operation**: one recorded, locked unit of change in the daemon, with an ID, steps, a capped log and a final state (D017).
 - **Route**: a domain-to-service mapping that the daemon renders into Caddy's config.
 - **Token**: a credential for the daemon API, with a kind (human, agent, ci), scopes, a resource selector and an expiry. Stored hashed.
@@ -52,3 +54,4 @@ flowchart LR
 ## Topic docs
 - [PRODUCT.md](PRODUCT.md): personas, use cases, security model and target requirements.
 - [GO.md](GO.md): Go coding standards and the linters that enforce them.
+- [DATA-MODEL.md](DATA-MODEL.md): daemon state, sources of truth, lifecycles, locks and retention.

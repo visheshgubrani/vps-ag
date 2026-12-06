@@ -46,12 +46,12 @@ Constraints:
 | P14 | Web dashboard | planned | — |
 
 Outlines:
-- **P02** Release records; blue-green or recreate per service; stop grace period; health checks; rollback; auto-rollback window after the switch; deploy locks. Depends on: P01. Risk: switching Caddy upstreams with zero dropped requests.
-- **P03** Deploy a local build streamed to the daemon, or a registry image by digest with credentials; arch-mismatch check. Depends on: P02. Risk: streaming large images over the API.
-- **P04** Encrypted secrets, `.env` import, redaction, named environments, `kajo promote`. Depends on: P02. Risk: secrets key storage and rotation.
+- **P02** Release retention and image pruning; named volumes; blue-green or recreate per service; stop grace period; health checks; rollback; auto-rollback window after the switch, with standby state kept in SQLite. Depends on: P01. Risk: switching Caddy upstreams with zero dropped requests.
+- **P03** Deploy a local build streamed to the daemon, or a registry image by digest with credentials, which are sealed under the per-server key this phase introduces (D018); arch-mismatch check. Depends on: P02. Risk: streaming large images over the API; sealing key storage.
+- **P04** Encrypted secrets, `.env` import, redaction, named environments, `kajo promote`. Depends on: P03. Risk: secrets key rotation; promoting to another server when the image exists only on the source server.
 - **P05** Scoped tokens and roles, `kajo mcp` with curated tools, audit log, hard-deny of privileged actions for non-owners, `promote-only` policy, `kajo agent init`. Depends on: P04. Risk: a tool set small enough for agents yet complete.
 - **P06** Managed Postgres and Redis on the app network, linking, `kajo db connect` tunnel, `kajo run`, pre-deploy hook. Depends on: P04. Risk: tunnelling database connections through the daemon API.
-- **P07** S3-compatible targets, schedules, retention, restore to new or existing, server rebuild from a bucket. Starts with a spike: restic vs `pg_dump` + tar + age. Depends on: P06. Risk: restore correctness and time.
+- **P07** S3-compatible targets, schedules, retention, restore to new or existing, server rebuild from a bucket. Starts with a spike: restic vs `pg_dump` + tar + age. Depends on: P06. Risk: restore correctness and time; a rebuild needs the images of current releases, which exist only on the old server unless backed up.
 - **P08** Scheduled crons with timezone, timeout, retry, skip-if-running, history and alerts. Completes the MVP: dogfood by moving existing servers over one at a time. Depends on: P06.
 - **P09** `kajo init` stack detection, Dockerfile generation, compose import, full-stack starters. Depends on: P04.
 - **P10** GitHub Action, git-ref deploys with deploy keys, push webhooks, commit statuses. Depends on: P05.

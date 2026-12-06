@@ -50,7 +50,7 @@ Decision: Database dumps, volumes and daemon state go to any S3-compatible targe
 Rejected: A single storage provider — lock-in. Copying raw database data directories — unsafe while the database is live.
 Consequence: The backup key is shown once; losing it loses the backups.
 
-## D009 Secret values encrypted per row with XChaCha20-Poly1305 — proposed (P04)
+## D009 Secret values encrypted per row with XChaCha20-Poly1305 — proposed (P03)
 Context: Secrets live in SQLite on each server and must never be returned to non-owner tokens.
 Decision: Each value is sealed with XChaCha20-Poly1305 (`x/crypto/chacha20poly1305`) under a per-server key. The API never returns values to non-owners.
 Rejected: age for rows — a stream/file format with more overhead per small value; it stays the choice for backups. Requiring Vault or Infisical — too heavy for solo devs; an optional integration later.
@@ -89,9 +89,9 @@ Revisit when: Users ask for publicly trusted certs on the API → optional ACME 
 
 ## D015 Caddy runs as a container on each app network — proposed (P01)
 Context: Caddy must reach app containers without host-port bookkeeping, and must survive daemon restarts.
-Decision: The daemon runs Caddy as a container (restart unless-stopped, certs in a named volume) that publishes 80/443 and joins each app network, so upstreams are container names. Caddy's admin API listens only on a unix socket in a root-only host directory bind-mounted into the container. Caddy runs with `--resume`, so it serves its last config after a reboot even before the daemon starts.
+Decision: The daemon runs Caddy as a container (restart unless-stopped, certs in a named volume) that publishes 80/443 and joins each app network, so it reaches upstreams by DNS name instead of host ports. Caddy's admin API listens only on a unix socket in a root-only host directory bind-mounted into the container. Caddy runs with `--resume`, so it serves its last config after a reboot even before the daemon starts.
 Rejected: Caddy as a host systemd service with apps on daemon-allocated localhost ports — port tracking, and two ports per service for blue-green.
-Consequence: Caddy can reach every app, but apps cannot reach each other or the admin API. Because Caddy sees every app network's DNS, upstreams must use globally unique container names, never shared aliases. Caddy's version is pinned by each kajo release.
+Consequence: Caddy can reach every app, but apps cannot reach each other or the admin API. Because Caddy sees every app network's DNS, each upstream is a per-container network alias derived from its runtime generation and service: unique on the server and at most 63 characters. It is never a shared alias like `web`, and never the container name, which can exceed the DNS label limit. Caddy's version is pinned by each kajo release.
 
 ## D016 JSON over HTTPS with shared Go types, SSE for streams — proposed (P01)
 Context: The CLI and daemon live in one Go module; agents mostly go through MCP; a web UI comes much later.
@@ -105,7 +105,7 @@ Decision: Each mutation is an operation recorded in SQLite with its steps and a 
 Rejected: A continuous Kubernetes-style reconcile loop — more moving parts, and Docker restart policies already restart crashed containers. Fire-and-forget API calls — nothing for agents to wait on or audit.
 Consequence: Every new mutating verb is an operation type, and it gets op IDs, progress streaming and locking for free.
 
-## D018 A per-server secrets key stored apart from the database — proposed (P04)
+## D018 A per-server secrets key stored apart from the database — proposed (P03)
 Context: Secret rows (D009) need a key the daemon can use unattended after a reboot, and a server must be rebuildable from backups.
 Decision: A random 32-byte key in `/var/lib/kajo/keys` (root, 0600), never inside the SQLite file. Backups carry the key wrapped with the backup key (D008). Each secret row records its key ID, so rotation re-encrypts rows in place.
 Rejected: OS keyrings or a TPM — absent on most VPSes. A key derived from a passphrase — the daemon could not start unattended after a reboot.
@@ -135,3 +135,46 @@ Decision: docs/GO.md holds the Go rules; golangci-lint v2 (pinned, curated linte
 Rejected: testify plus mock generators — a second assertion dialect and mocks that mirror the implementation. go vet alone — it can't enforce import direction or owner rules.
 Consequence: New rules land as linter config where possible; prose-only rules are the exception.
 Revisit when: A linter costs more in false positives than it catches → remove it, with the reason in the commit.
+
+## D023 Daemon state is desired state; Docker and Caddy are rebuilt from it — proposed (P01)
+Context: SQLite, Docker and Caddy each hold a view of what runs, and the daemon must recover from crashes, reboots and server rebuilds.
+Decision: SQLite holds desired state and history. Containers and Caddy's config are observed state, which the daemon rebuilds from SQLite on boot, after a failed operation and after a rebuild. `kajo.yaml` is input, frozen into each release. The model is in docs/DATA-MODEL.md.
+Rejected: Reading desired state back from container labels or Caddy's config — a half-finished operation would leave two conflicting truths, and labels hold no history.
+Consequence: Every fact the daemon needs on boot (current release, runtime generation, routes) lives in SQLite, never only in memory or in labels.
+
+## D024 Apps are identified across servers by name — proposed (P01)
+Context: An app's environments can live on different servers, and there is no central control plane (D002).
+Decision: Each server keeps an app row for each app it hosts. Across servers an app is identified by its name, and a server by its own ID and name, which every context records.
+Rejected: A global app UUID in `kajo.yaml` or CLI config — another identifier to keep in sync, and a forked repo would carry the same one.
+Consequence: Renaming an app means deploying it under the new name.
+Revisit when: The optional aggregator needs to correlate apps across users.
+
+## D025 Environments point at a current release and a runtime generation — proposed (P01)
+Context: Rollback must take under 10 s, and blue-green deploys, rollbacks and secret restarts all replace containers.
+Decision: A release is created once its image exists. It is immutable except for its state, which only the deploy that created it changes. Each environment points at its current release and at its runtime generation, the operation whose containers are serving. Rollback re-points both, reusing standby containers when they exist. Any operation that replaces containers starts a new generation.
+Rejected: A new release row for each rollback — reusing containers would then need content-hash naming, and the history already lives in operations and audit entries.
+Consequence: What ran when comes from operations and audit entries, not from the release list.
+
+## D026 Locks are a unique index over running operations — proposed (P01)
+Context: One operation per environment (D017) must hold across concurrent API calls and leave no stale lock after a crash.
+Decision: Each operation has a nullable `lock_key` (`env:<id>`, `server`, later `cron:<env>:<job>`), with a partial unique index over running operations. A conflicting insert fails, and the API returns 409 naming the holder. On boot, running operations are marked failed, which frees every lock.
+Rejected: An in-memory lock map — a second source of truth next to the operation rows. Indexing `env_id` directly — SQLite treats NULLs as distinct, so server-wide operations would never conflict.
+Consequence: The routing lock stays in-process and is taken after the environment lock (D017).
+
+## D027 Databases and volumes outlive releases — proposed (P01)
+Context: Databases and volumes hold data that must never be lost, but the manifest can change with every release.
+Decision: Databases and volumes are environment resources with their own lifecycle. A release that stops declaring one detaches it and never deletes it; deleting one is an explicit, owner-only operation.
+Rejected: Creating and removing them with each release, as services are — a typo, or a rollback to before one existed, would delete data.
+Consequence: A detached resource keeps using disk until an owner deletes it.
+
+## D028 Values set through the API are always secrets — proposed (P01)
+Context: Agents set env values, and the API must never return secret values to non-owners (UC5, SECRETS-1).
+Decision: Every value set through the API or imported from `.env` is a secret: encrypted, versioned, never returned to non-owners, and not pinned to releases (D019). Non-secret config is declared in `kajo.yaml` and frozen into each release. Infrastructure credentials are sealed columns on their own rows.
+Rejected: Separate plain and secret stores — two redaction paths, and an agent could file a secret as plain.
+Consequence: Non-secret values are read back from `kajo.yaml`; only owners export secrets (SECRETS-2).
+
+## D029 Additive migrations the previous daemon can still run on — proposed (P01)
+Context: Daemon state must never be lost, and a bad upgrade must be undoable by reinstalling the previous binary (D016).
+Decision: Migrations are forward-only and additive: a new column is nullable or has a default, queries name their columns, and the migrator skips applied versions it doesn't know. Before applying pending migrations, the daemon writes a `VACUUM INTO` snapshot and keeps the last 3. A release's config carries its own schema version, and every newer daemon reads every older one.
+Rejected: Refusing to start on a newer schema — downgrading after a bad upgrade would leave the server without a daemon.
+Consequence: Renaming or dropping a column takes two steps: first add the new column, then stop using the old one.

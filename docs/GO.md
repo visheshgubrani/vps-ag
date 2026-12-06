@@ -102,7 +102,8 @@ This file adds only what those leave open, plus kajo-specific rules. Every rule 
 - **Connection setup** for modernc.org/sqlite:
   - Pragmas go in the DSN (`_pragma=journal_mode(WAL)`, `_pragma=busy_timeout(5000)`, `_pragma=foreign_keys(1)`), so every pooled connection gets them. Never a one-off `db.Exec("PRAGMA …")`.
   - Writes go through a pool with `SetMaxOpenConns(1)`; reads may use a second pool.
-- **Migrations** are numbered `.sql` files embedded with `embed`, forward-only, and applied at daemon start in a transaction. An applied migration is never edited; add a new one.
+- **Migrations** are numbered `.sql` files embedded with `embed`, forward-only, and applied at daemon start in a transaction. An applied migration is never edited; add a new one. Migrations are additive (D029), and the model they build is in `docs/DATA-MODEL.md`.
+- **Queries name their columns**, never `SELECT *`, so the previous daemon keeps working on a migrated schema (D029).
 - **Transactions** go through one `store.Tx(ctx, func(tx) error)` helper. Callers never write `BEGIN` or `COMMIT`.
 
 ## 9. Exec, files, config and security

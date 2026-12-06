@@ -5,7 +5,7 @@ Kind: feature
 Approved: pending
 Depends on: none
 Touches: `go.mod`, `go.sum`, `cmd/kajo/`, `internal/`, `examples/hello/`, `Makefile`, `.golangci.yml`, `.gitignore`, `AGENTS.md`
-Read: D001, D002, D004, D005, D006, D011, D012, D013, D014, D015, D016, D017, D020, D021, D022; `docs/GO.md`; PRODUCT.md areas SERVER, ISOLATION, APP, ROUTING, OBSERVE, AGENT-1–3
+Read: D001, D002, D004, D005, D006, D011, D012, D013, D014, D015, D016, D017, D020, D021, D022, D023, D024, D025, D026, D029; `docs/DATA-MODEL.md`; `docs/GO.md`; PRODUCT.md areas SERVER, ISOLATION, APP, ROUTING, OBSERVE, AGENT-1–3
 
 ## Goal
 From a laptop, `kajo server add` turns a fresh Ubuntu or Debian VPS into a kajo server. `kajo deploy` in a repo with a Dockerfile then serves the app over HTTPS, at an sslip.io URL or its own domain. `kajo status` and `kajo logs` show what is running. Every command works with `--json`.
@@ -19,7 +19,7 @@ In:
 - status and bounded logs.
 
 Out:
-- release history, rollback, `worker` services and deploy strategies (P02);
+- release retention, rollback, `worker` services and deploy strategies (P02);
 - image deploys (P03);
 - secrets and environments other than `production` (P04);
 - scoped tokens and MCP (P05);
@@ -78,38 +78,43 @@ Defaults: health `GET /` expecting 2xx–3xx within 60 s, memory 512 MB. Validat
 - app and service names must match `[a-z0-9-]{1,40}`;
 - domains must be valid hostnames.
 
-C15. A service without `domains` is served at `https://<service>-<app>.<dashed-ip>.sslip.io`, using the server's public IPv4: the address the CLI reached, resolved if it is a hostname (`--public-ip` overrides). If that isn't a public IPv4 (a private or Tailscale address, for example), the deploy fails with `public_ip_unknown`, asking for `--public-ip` or `domains`. Certificate failures for any domain show in `kajo status`.
-C16. A second deploy to the same app and environment while one runs → 409 `deploy_locked`, naming the running operation. Deploys to different apps run concurrently.
+C15. A service without `domains` is served at `https://<service>.<app>.<dashed-ip>.sslip.io`. Service and app are separate labels, so no label is longer than 40 characters. The address comes from the server's public IPv4: the address the CLI reached, resolved if it is a hostname (`--public-ip` overrides). If that isn't a public IPv4 (a private or Tailscale address, for example), the deploy fails with `public_ip_unknown`, asking for `--public-ip` or `domains`. Certificate failures for any domain show in `kajo status`.
+C16. A second deploy to the same app and environment while one runs → 409 `deploy_locked`, naming the running operation. Deploys to different apps run concurrently. The lock is the running operation's row (D026), so it holds across concurrent requests and never outlives a crash. A first deploy creates the app, the environment, its subnet and the operation in one transaction; of two racing first deploys, one gets 409.
 C17. Uploads over 500 MB (configurable) → `upload_too_large` before any build. Tar entries that escape the build context (`..`, absolute paths, symlinks pointing outside) → `upload_invalid`. Any environment other than `production` → `env_unsupported`.
+C26. Each deploy whose build succeeds records a release: the image digest per service, the resolved manifest and its schema version, the git SHA the CLI reports (HEAD, in a git checkout), and the actor. On success the release becomes `healthy`, and the environment's current release, runtime generation and routes switch in one transaction (D025). A failure after the build leaves the release `failed` and the environment unchanged. A route whose host another app already holds → `domain_taken`, before anything is switched.
 
 Isolation
 C18.
 - Each (app, environment) gets its own Docker network with a /24 from kajo's pool (D021). Containers of one app cannot reach another app's containers. Caddy joins each app network.
 - 100 app networks can exist on one server.
 - Caddy's admin API is reachable only through its host unix socket, never from any container.
-- Caddy's upstreams always name the container's globally unique name (`kajo-<app>-<env>-<service>-<id>`), never a shared alias like `web`. Caddy sits on every app network, so a shared alias could route one app's traffic to another. Short aliases are only for traffic inside an app.
+- Caddy's upstreams always use the container's per-generation alias, derived from the operation that started the container and its service. The alias is unique on the server and at most 63 characters (D015). It is never a shared alias like `web` (Caddy sits on every app network, so one app's traffic could reach another), and never the container name `kajo-<app>-<env>-<service>-<gen>`, which can exceed the DNS label limit. Short aliases are only for traffic inside an app.
 
 C19. Every service runs with its memory limit. The daemon (systemd `OOMScoreAdjust`) and Caddy (`oom_score_adj`) are protected, so the kernel kills an app first. Builds run under a memory cap (default: half the server's RAM).
 
 Status, logs and CLI contract
-C20. `kajo status` lists each app and service: state, health, image ID, URL, certificate state, and the last deploy's time and result.
+C20. `kajo status` lists each app and service: state, health, current release (sequence number and image digest), URL, certificate state, and the last deploy's time and result.
 C21. `kajo logs <app> [--service s] [--since d] [--grep re] [--lines n] [--follow]` returns at most 200 lines or 32 KB per call (by default and as the maximum), with a cursor to page back. `--follow` streams until interrupted.
 C22.
 - Every command accepts `--json`. Errors print `{code, message, hint, next}` and exit with a stable non-zero code per error class.
 - Without a TTY no command prompts; missing input → `missing_flag`, listing the flags.
 - Timestamps are UTC RFC 3339.
 
-C23. Restarting the daemon leaves app containers and Caddy serving. On boot, interrupted operations are marked failed and Caddy's config is reloaded from state (D017). On boot and after any failed operation, kajo-labelled containers that are not part of an active service are removed, so no orphans keep using memory.
+C23. Restarting the daemon leaves app containers and Caddy serving. On boot, interrupted operations are marked failed and Caddy's config is reloaded from state (D017). On boot, kajo-labelled app containers that belong neither to an environment's runtime generation nor to a running operation are removed. After a failed operation, only that operation's containers are removed, so a deploy running in another app is never touched and no orphans keep using memory.
 C24. Against a server with 20 deployed apps:
 - `status` and non-follow `logs` return in under 1 s;
 - deploy overhead, excluding build time, is under 30 s for the example app;
 - daemon idle RSS is under 50 MB.
 C25. After a server reboot, Caddy serves its last config before the daemon starts (`--resume`), and the daemon then reloads config from state. The admin socket's directory is created at boot as root 0700 (systemd-tmpfiles), and the directory, not the socket file, is bind-mounted into Caddy.
+C27. The daemon applies pending migrations at start, in one transaction (D029):
+- Before applying them, it writes a `VACUUM INTO` snapshot of the state DB into `/var/lib/kajo/snapshots/` (0600, last 3 kept). With nothing pending it writes no snapshot.
+- A failed migration leaves the DB unchanged, and the daemon exits with the error.
+- A daemon that finds applied migrations newer than it knows starts normally.
 
 ## Design
 Module `github.com/visheshgubrani/kajo` (D013). The GitHub repo is renamed to `kajo` before T02. Server layout:
 - `/usr/local/bin/kajo` and `kajo.service`;
-- `/var/lib/kajo/` holds the state DB, `tls/` and `ops/` logs;
+- `/var/lib/kajo/` holds the state DB, `tls/`, `ops/` logs and `snapshots/`;
 - `/run/kajo/caddy/` (created by systemd-tmpfiles, bind-mounted into Caddy), holding `admin.sock`.
 
 `kajo.service` runs after and requires `docker.service`. The daemon is Linux-only. Health checks dial container IPs on the app network, so `make test-integration` runs on Linux Docker only (macOS Docker Desktop can't route to bridge IPs).
@@ -117,8 +122,8 @@ Module `github.com/visheshgubrani/kajo` (D013). The GitHub repo is renamed to `k
 CLI config: `~/.config/kajo/contexts.yaml` (0600). The daemon runs as root: Docker socket access is root-equivalent anyway.
 
 API `/v1` (D016). The shared types and the error-code → exit-code table live in `internal/api`, the contract owner:
-- `GET /v1/server` → version, OS/arch, CPU, memory, disk.
-- `POST /v1/apps/{app}/envs/{env}/deploys` (manifest + gzipped tar) → 202 `{op_id}`. Errors: 400 `manifest_invalid` | `upload_invalid` | `env_unsupported`, 409 `deploy_locked`, 413 `upload_too_large`.
+- `GET /v1/server` → server ID and name, version, OS/arch, CPU, memory, disk.
+- `POST /v1/apps/{app}/envs/{env}/deploys` (manifest + git SHA + gzipped tar) → 202 `{op_id}`. Errors: 400 `manifest_invalid` | `upload_invalid` | `env_unsupported`, 409 `deploy_locked` | `domain_taken`, 413 `upload_too_large`.
 - `GET /v1/ops/{id}` → state, steps, result.
 - `GET /v1/ops/{id}/events` → SSE stream of log lines, ending with the final state.
 - `GET /v1/apps` → status rows (C20).
@@ -126,7 +131,12 @@ API `/v1` (D016). The shared types and the error-code → exit-code table live i
 
 CLI verbs: `server add`, `server install`, `daemon`, `context add|list|use|remove`, `deploy`, `status`, `logs`, `version`.
 
-Error codes are the C-item codes plus `not_found` and `internal`. State is SQLite with forward-only migrations (apps, services, operations, tokens, settings); columns are the builder's call. The example app `examples/hello/` (Dockerfile + `kajo.yaml`) is used by tests and acceptance.
+Error codes are the C-item codes plus `not_found` and `internal`. State is SQLite with forward-only migrations, holding the P01 entities of `docs/DATA-MODEL.md`:
+- server: ID, and a name defaulting to the hostname;
+- token: the full shape with scopes, but only the owner row in P01;
+- app, environment, release, operation and route.
+
+There is no services table; an environment's services are those in its current release's config. Columns are the builder's call within DATA-MODEL.md's rules. The example app `examples/hello/` (Dockerfile + `kajo.yaml`) is used by tests and acceptance.
 
 ```mermaid
 sequenceDiagram
@@ -162,7 +172,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
 | Question | Decision | Rejected | Why |
 | --- | --- | --- | --- |
 | Build path | Decided by T01 | — | Whether BuildKit through the Engine API takes an uploaded tar and a cgroup memory cap is unknown |
-| Deploy switch in P01 | Start new → health → switch → remove old | Stop old, then start new | Zero downtime from day one; P02 adds the rollback window and release records |
+| Deploy switch in P01 | Start new → health → switch → remove old | Stop old, then start new | Zero downtime from day one; P02 adds rollback, the rollback window and retention |
 | Getting the daemon onto the server | Copy over ssh (`--binary`, or the CLI itself) | Download from GitHub releases | No releases exist until P12 |
 | Which files to upload | `git ls-files --cached --others --exclude-standard`, then `.dockerignore` | A gitignore parsing library | Exactly matches git, including nested and global ignores |
 | CLI framework | cobra | stdlib `flag` | Nested verbs, help and completion; a hand-rolled version runs to hundreds of lines |
@@ -190,10 +200,11 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - `.golangci.yml` enables the linters in GO.md §12: `depguard` encodes the import direction and the `os/exec` allowlist, and `forbidigo` encodes the env and output bans. A deliberate violation of each ban fails `make check`.
   - `make fmt`, `make check` and `make check-full` behave as GO.md §1 says and pass on the scaffold. AGENTS.md lists them as verified commands.
 - [ ] P01-T03 Build the daemon core: store, HTTPS, tokens, operations
-  Done when: C9, C10, C16 and C23 hold, tested for:
+  Done when: C9, C10, C16, C23 and C27 hold, tested for:
   - a wrong cert rejected;
   - 401 on a bad token, 429 on the 11th failure;
-  - a concurrent deploy getting 409;
+  - a concurrent deploy getting 409, including two racing first deploys of a new app;
+  - a failed migration leaving the DB unchanged, and a daemon starting on a DB with an unknown newer migration;
   - the failure table staying at 10,000 entries under a many-IP scan;
   - interrupted operations marked failed, and their containers removed, after the daemon is killed mid-deploy.
 
@@ -207,9 +218,10 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - the admin API unreachable from a container;
   - routes restored after Caddy restarts, including with the daemon stopped (C25).
 - [ ] P01-T05 Deploy a Dockerfile app
-  Done when: C12–C17 hold. Integration tests cover:
+  Done when: C12–C17 and C26 hold. Integration tests cover:
   - `examples/hello/`;
-  - a failed build, and a two-service app whose second service fails its health check, each leaving every previous container serving and no route switched;
+  - a failed build, and a two-service app whose second service fails its health check, each leaving every previous container serving and no route switched; the health-check failure also leaves a `failed` release and the current release unchanged;
+  - a second app claiming the first app's domain → `domain_taken`;
   - `build_oom`;
   - an oversized upload, an escaping tar entry, and an unknown manifest field.
 - [ ] P01-T06 Add status and logs

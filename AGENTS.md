@@ -21,6 +21,7 @@ One owner per concern. P01 creates the first owners and lists them here at its c
 - A CLI verb is added or changed → keep its `--json` shape and exit codes stable; from P05 on, add or update its MCP tool and the scope that guards it.
 - A requirement in docs/PRODUCT.md ships → its built behavior moves into a spec under docs/specs, and PRODUCT.md points there.
 - The `kajo.yaml` schema changes → it stays backward compatible (D011).
+- A table or persisted file changes → update `docs/DATA-MODEL.md`; the migration follows D029.
 
 ## Rules
 - Go code follows [docs/GO.md](docs/GO.md); `make check` enforces most of it.

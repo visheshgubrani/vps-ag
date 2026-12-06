@@ -116,6 +116,7 @@ IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never 
 - SECRETS-2 `.env` import per environment. Export needs the owner scope.
 - SECRETS-3 Database credentials are generated and stored as secrets.
 - SECRETS-4 Secrets are not pinned to releases: deploys and rollbacks use the current secret versions, and only an owner can restore the versions a release recorded (D019).
+- SECRETS-5 Every value set through the API or imported from `.env` is a secret; non-secret values are declared in `kajo.yaml` (D028).
 
 ### ENVIRONMENTS
 - ENV-1 Environments are named per app (production, staging, custom names). Each has its own overrides, secrets, databases and domains, and can live on a different server.
