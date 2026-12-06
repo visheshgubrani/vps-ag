@@ -1,0 +1,234 @@
+# P01 Walking skeleton
+
+Format: 4
+Kind: feature
+Approved: pending
+Depends on: none
+Touches: `go.mod`, `go.sum`, `cmd/kajo/`, `internal/`, `examples/hello/`, `Makefile`, `.golangci.yml`, `.gitignore`, `AGENTS.md`
+Read: D001, D002, D004, D005, D006, D011, D012, D013, D014, D015, D016, D017, D020, D021, D022; `docs/GO.md`; PRODUCT.md areas SERVER, ISOLATION, APP, ROUTING, OBSERVE, AGENT-1–3
+
+## Goal
+From a laptop, `kajo server add` turns a fresh Ubuntu or Debian VPS into a kajo server. `kajo deploy` in a repo with a Dockerfile then serves the app over HTTPS, at an sslip.io URL or its own domain. `kajo status` and `kajo logs` show what is running. Every command works with `--json`.
+
+In:
+- install over the system `ssh`, or `kajo server install` run on the server;
+- preflight; daemon + Caddy; contexts and connection strings with one owner token;
+- server-side builds of an uploaded source tree;
+- `web` services in the `production` environment;
+- HTTPS routing, per-app networks, memory limits and OOM protection;
+- status and bounded logs.
+
+Out:
+- release history, rollback, `worker` services and deploy strategies (P02);
+- image deploys (P03);
+- secrets and environments other than `production` (P04);
+- scoped tokens and MCP (P05);
+- databases and `kajo run` (P06);
+- install from GitHub releases and self-upgrade (P12);
+- coexisting with or taking over a busy 80/443 (P13).
+
+## Requirements
+Install
+C1. `kajo server add <ssh-target>` runs the system `ssh`, so ssh-config aliases, ssh-agent and ProxyJump work. It installs as root or as a passwordless-sudo user, and never asks for or stores a password. It uploads the binary (`--binary <path>`, or the CLI itself when the server's OS/arch matches), then runs `kajo server install` there. On success:
+- the daemon runs under systemd and the Caddy container runs;
+- a context is saved and made current;
+- the owner token is printed once.
+
+C2. `kajo server install`, run as root on a server, does the same install and prints a connection string. `kajo context add <connection-string>` accepts it.
+C3. Preflight runs before any change and reports every finding at once:
+- unsupported OS or arch → `unsupported_os`;
+- Docker present but older than 25 → `docker_too_old`;
+- port 80 or 443 bound → `ports_busy`, naming the process or container;
+- the network pool overlapping a host route → `subnet_conflict`;
+- a host firewall (ufw, or iptables/nftables INPUT rules) that would block 80, 443 or 7443 → `firewall_blocks`, unless `--open-ports` is given, which adds allow rules.
+
+On any failure, nothing on the server has changed: no packages, files, units or containers.
+C4. RAM under 2 GB with no swap → a warning that heavy builds may fail. `--swap <size>` creates a swap file; without the flag nothing is created.
+C5. Docker is installed from Docker's official apt repository only when missing. An existing Docker install is never upgraded or reconfigured; `daemon.json` is untouched (D021).
+C6. Running `server add` or `server install` again on a kajo server replaces the binary and restarts the daemon. The new binary is renamed over the old one, because Linux refuses to overwrite a running binary (`ETXTBSY`). State, token and cert are kept, and app containers and Caddy keep serving throughout.
+C7. After installing, the CLI calls the API through the address it saved. If it can't connect → `api_unreachable`, with a hint to open port 7443 in the provider's firewall; the context is still saved.
+C8. An `ssh` failure or a 60 s connect timeout → `ssh_failed`, with ssh's last stderr lines. No context is saved.
+
+API and trust
+C9. The daemon serves the API over HTTPS on 7443 (configurable) with a self-signed cert generated at install and valid for 10 years. The pin is the SHA-256 of the cert's public key (SPKI), so a renewed cert with the same key keeps every connection string valid. The CLI accepts only the pinned key; anything else → `cert_mismatch`, and the CLI never falls back to unpinned TLS.
+C10. A request without a valid token → 401 `unauthorized`. Tokens are 256-bit random values, stored as SHA-256 hashes and compared in constant time. 10 failures from one IP within a minute → that IP gets 429 `rate_limited` for 10 minutes. The failure table holds at most 10,000 IPs, evicting the oldest, so a scan from many IPs can't grow memory. The token never appears in logs, errors, operation output or `--json` output, except its one-time display at install.
+C11. The `KAJO_CONNECT` env var holding a connection string overrides the current context. `kajo context add -` reads the string from stdin, keeping the token out of shell history and process lists. A malformed string → `connect_invalid`, with the token masked in the message.
+
+Deploy
+C12. In a directory containing `kajo.yaml`, `kajo deploy`:
+1. uploads the source: files `git ls-files` would include (all files outside git), minus `.dockerignore` matches;
+2. builds the image on the server under the build limits;
+3. starts every `web` service's new container on the app network with its memory limit;
+4. waits until all of them pass their health checks;
+5. switches all routes to the new containers in one atomic Caddy config load;
+6. removes the previous containers.
+
+It streams progress and ends with each service's URL.
+C13. A failed build or any failed health check leaves every previous container serving: no route is switched, and the new containers are removed. It returns `build_failed` or `health_check_failed` with the last 50 lines of the build or container log. A build that hits its memory cap → `build_oom`.
+C14. `kajo.yaml` version 1 holds the app name, plus per service:
+- `build` (context, Dockerfile);
+- `port`;
+- `health` (path, timeout);
+- `memory`;
+- `domains`.
+
+Defaults: health `GET /` expecting 2xx–3xx within 60 s, memory 512 MB. Validation:
+- unknown field → `manifest_invalid` naming it;
+- no manifest → `manifest_missing`, with a hint;
+- app and service names must match `[a-z0-9-]{1,40}`;
+- domains must be valid hostnames.
+
+C15. A service without `domains` is served at `https://<service>-<app>.<dashed-ip>.sslip.io`, using the server's public IPv4: the address the CLI reached, resolved if it is a hostname (`--public-ip` overrides). If that isn't a public IPv4 (a private or Tailscale address, for example), the deploy fails with `public_ip_unknown`, asking for `--public-ip` or `domains`. Certificate failures for any domain show in `kajo status`.
+C16. A second deploy to the same app and environment while one runs → 409 `deploy_locked`, naming the running operation. Deploys to different apps run concurrently.
+C17. Uploads over 500 MB (configurable) → `upload_too_large` before any build. Tar entries that escape the build context (`..`, absolute paths, symlinks pointing outside) → `upload_invalid`. Any environment other than `production` → `env_unsupported`.
+
+Isolation
+C18.
+- Each (app, environment) gets its own Docker network with a /24 from kajo's pool (D021). Containers of one app cannot reach another app's containers. Caddy joins each app network.
+- 100 app networks can exist on one server.
+- Caddy's admin API is reachable only through its host unix socket, never from any container.
+- Caddy's upstreams always name the container's globally unique name (`kajo-<app>-<env>-<service>-<id>`), never a shared alias like `web`. Caddy sits on every app network, so a shared alias could route one app's traffic to another. Short aliases are only for traffic inside an app.
+
+C19. Every service runs with its memory limit. The daemon (systemd `OOMScoreAdjust`) and Caddy (`oom_score_adj`) are protected, so the kernel kills an app first. Builds run under a memory cap (default: half the server's RAM).
+
+Status, logs and CLI contract
+C20. `kajo status` lists each app and service: state, health, image ID, URL, certificate state, and the last deploy's time and result.
+C21. `kajo logs <app> [--service s] [--since d] [--grep re] [--lines n] [--follow]` returns at most 200 lines or 32 KB per call (by default and as the maximum), with a cursor to page back. `--follow` streams until interrupted.
+C22.
+- Every command accepts `--json`. Errors print `{code, message, hint, next}` and exit with a stable non-zero code per error class.
+- Without a TTY no command prompts; missing input → `missing_flag`, listing the flags.
+- Timestamps are UTC RFC 3339.
+
+C23. Restarting the daemon leaves app containers and Caddy serving. On boot, interrupted operations are marked failed and Caddy's config is reloaded from state (D017). On boot and after any failed operation, kajo-labelled containers that are not part of an active service are removed, so no orphans keep using memory.
+C24. Against a server with 20 deployed apps:
+- `status` and non-follow `logs` return in under 1 s;
+- deploy overhead, excluding build time, is under 30 s for the example app;
+- daemon idle RSS is under 50 MB.
+C25. After a server reboot, Caddy serves its last config before the daemon starts (`--resume`), and the daemon then reloads config from state. The admin socket's directory is created at boot as root 0700 (systemd-tmpfiles), and the directory, not the socket file, is bind-mounted into Caddy.
+
+## Design
+Module `github.com/visheshgubrani/kajo` (D013). The GitHub repo is renamed to `kajo` before T02. Server layout:
+- `/usr/local/bin/kajo` and `kajo.service`;
+- `/var/lib/kajo/` holds the state DB, `tls/` and `ops/` logs;
+- `/run/kajo/caddy/` (created by systemd-tmpfiles, bind-mounted into Caddy), holding `admin.sock`.
+
+`kajo.service` runs after and requires `docker.service`. The daemon is Linux-only. Health checks dial container IPs on the app network, so `make test-integration` runs on Linux Docker only (macOS Docker Desktop can't route to bridge IPs).
+
+CLI config: `~/.config/kajo/contexts.yaml` (0600). The daemon runs as root: Docker socket access is root-equivalent anyway.
+
+API `/v1` (D016). The shared types and the error-code → exit-code table live in `internal/api`, the contract owner:
+- `GET /v1/server` → version, OS/arch, CPU, memory, disk.
+- `POST /v1/apps/{app}/envs/{env}/deploys` (manifest + gzipped tar) → 202 `{op_id}`. Errors: 400 `manifest_invalid` | `upload_invalid` | `env_unsupported`, 409 `deploy_locked`, 413 `upload_too_large`.
+- `GET /v1/ops/{id}` → state, steps, result.
+- `GET /v1/ops/{id}/events` → SSE stream of log lines, ending with the final state.
+- `GET /v1/apps` → status rows (C20).
+- `GET /v1/apps/{app}/envs/{env}/logs?service&since&grep&lines&cursor[&follow]` → lines + cursor, or SSE.
+
+CLI verbs: `server add`, `server install`, `daemon`, `context add|list|use|remove`, `deploy`, `status`, `logs`, `version`.
+
+Error codes are the C-item codes plus `not_found` and `internal`. State is SQLite with forward-only migrations (apps, services, operations, tokens, settings); columns are the builder's call. The example app `examples/hello/` (Dockerfile + `kajo.yaml`) is used by tests and acceptance.
+
+```mermaid
+sequenceDiagram
+  participant CLI
+  participant D as Daemon
+  participant Dk as Docker
+  participant C as Caddy
+  CLI->>D: POST deploys (manifest + tar)
+  D-->>CLI: 202 op_id, or 409 deploy_locked
+  CLI->>D: GET ops/{id}/events (SSE)
+  D->>Dk: build image under memory cap
+  D->>Dk: create container on app network
+  D->>Dk: health check via container IP
+  D->>C: load config with new upstream (routing lock)
+  D->>Dk: remove previous container
+  D-->>CLI: final state + URLs
+```
+
+Owners (all new):
+- API contract and error codes → `internal/api`.
+- Persistence and migrations → `internal/store`.
+- Docker access → `internal/docker`.
+- Caddy config rendering and loading → `internal/caddy`.
+- Operations, locks and boot recovery → `internal/ops`.
+- Deploy flow → `internal/deploy`.
+- Preflight and install → `internal/install`.
+- Daemon HTTP server, TLS, token auth, rate limiting and SSE → `internal/daemon`.
+- Secret wrapper type → `internal/secret` (leaf).
+- CLI output, errors and exit codes → `internal/cli`.
+
+Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/deploy`, `internal/ops`, `internal/install` → `internal/docker`, `internal/caddy`, `internal/store` → `internal/api`, `internal/secret`. Env reads and `os/exec` are limited to the files and packages GO.md §9 names. Nothing imports `internal/cli` or `internal/daemon`.
+
+| Question | Decision | Rejected | Why |
+| --- | --- | --- | --- |
+| Build path | Decided by T01 | — | Whether BuildKit through the Engine API takes an uploaded tar and a cgroup memory cap is unknown |
+| Deploy switch in P01 | Start new → health → switch → remove old | Stop old, then start new | Zero downtime from day one; P02 adds the rollback window and release records |
+| Getting the daemon onto the server | Copy over ssh (`--binary`, or the CLI itself) | Download from GitHub releases | No releases exist until P12 |
+| Which files to upload | `git ls-files --cached --others --exclude-standard`, then `.dockerignore` | A gitignore parsing library | Exactly matches git, including nested and global ignores |
+| CLI framework | cobra | stdlib `flag` | Nested verbs, help and completion; a hand-rolled version runs to hundreds of lines |
+| SQLite driver | modernc.org/sqlite | mattn/go-sqlite3 | CGO-free cross-compiling (D001) |
+| Docker access | Official Docker Go client | Raw HTTP on the socket | Build, network and log streaming APIs are large |
+| YAML | go.yaml.in/yaml/v3 with known-fields checking | gopkg.in/yaml.v3 | The gopkg path is archived; the fork is the maintained one |
+| CLI credentials | Contexts file (0600) + `KAJO_CONNECT` | OS keychain | Headless agents and CI have no keychain |
+| Test diffs | go-cmp | testify, or `reflect.DeepEqual` | Readable diffs with no second assertion dialect (D022) |
+| Lint install | Pinned `go install` into `.bin/` | A tool directive in `go.mod`, or `go run …@v` on every check | Keeps lint dependencies out of kajo's module graph, and checks stay fast |
+| Vulnerability scan | govulncheck in the Full check | GitHub Dependabot alerts alone | It checks reachable call paths, and the daemon runs as root and faces the internet |
+| What the pin hashes | Public key (SPKI) | Leaf cert DER | Cert renewal with the same key keeps connection strings valid |
+| Token hashing | SHA-256 + constant-time compare | bcrypt or argon2 | Tokens are 256-bit random; slow hashes would cost CPU on every request on a 1 vCPU server |
+| Health check path | Daemon dials the container IP | Probe via `docker exec`, or a temporary published port | No port bookkeeping and no tooling needed in app images; the daemon only runs on Linux |
+
+## Tasks
+- [ ] P01-T01 Spike: choose the server-side build path
+  Done when: the Log records the result against this rule:
+  - If the Engine API with BuildKit accepts an uploaded tar context, streams progress, and runs build steps under a cgroup parent with a memory cap → use the API.
+  - Else if a `docker buildx build -` subprocess meets all three → use it.
+  - Else → block.
+- [ ] P01-T02 Scaffold the module and the CLI contract
+  Done when:
+  - C11 and C22 hold, with tests for `--json` errors, exit codes, `missing_flag` without a TTY, and masked malformed connection strings.
+  - `make dist` cross-compiles linux/amd64, linux/arm64 and darwin/arm64.
+  - `.golangci.yml` enables the linters in GO.md §12: `depguard` encodes the import direction and the `os/exec` allowlist, and `forbidigo` encodes the env and output bans. A deliberate violation of each ban fails `make check`.
+  - `make fmt`, `make check` and `make check-full` behave as GO.md §1 says and pass on the scaffold. AGENTS.md lists them as verified commands.
+- [ ] P01-T03 Build the daemon core: store, HTTPS, tokens, operations
+  Done when: C9, C10, C16 and C23 hold, tested for:
+  - a wrong cert rejected;
+  - 401 on a bad token, 429 on the 11th failure;
+  - a concurrent deploy getting 409;
+  - the failure table staying at 10,000 entries under a many-IP scan;
+  - interrupted operations marked failed, and their containers removed, after the daemon is killed mid-deploy.
+
+  Checkpoint: the API, operation and lock seam that every later task and phase copies.
+- [ ] P01-T04 Manage Caddy and app networks
+  Done when: C18 and the Caddy part of C19 hold. Integration tests against local Docker cover:
+  - 100 networks created;
+  - Caddy attached to all 100, with start time and memory recorded in the Log;
+  - a cross-app connection refused;
+  - two apps that both have a `web` service, each routed to its own container;
+  - the admin API unreachable from a container;
+  - routes restored after Caddy restarts, including with the daemon stopped (C25).
+- [ ] P01-T05 Deploy a Dockerfile app
+  Done when: C12–C17 hold. Integration tests cover:
+  - `examples/hello/`;
+  - a failed build, and a two-service app whose second service fails its health check, each leaving every previous container serving and no route switched;
+  - `build_oom`;
+  - an oversized upload, an escaping tar entry, and an unknown manifest field.
+- [ ] P01-T06 Add status and logs
+  Done when: C20 and C21 hold, including the size caps, cursor paging, `--grep`, and `--follow` ending cleanly on interrupt.
+- [ ] P01-T07 Install over ssh and on the server
+  Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.
+- [ ] P01-T08 Measure the performance targets
+  Done when: C24's three numbers are in the Log, with the command that measured each against 20 deployed copies of `examples/hello/`.
+
+## Acceptance
+Auto:
+- `make check` → pass
+- `make test-integration` (needs Docker on Linux) → pass
+- `python3 /home/akira/.claude/skills/clean-dev/scripts/check_docs.py .` → 0 errors
+Manual (needs a VPS you can wipe, plus one of your existing servers):
+- On a fresh Ubuntu 24.04 VPS: `kajo server add <alias> --binary dist/kajo-linux-<arch>` → context saved. Then `cd examples/hello && kajo deploy` → the HTTPS URL loads with a valid certificate. `kajo status` and `kajo logs hello` show it.
+- On an existing server with nginx on 80/443: `kajo server add <alias>` → `ports_busy` naming nginx, and nothing on the server has changed.
+- With a curl loop running against the app, `sudo systemctl restart kajo` on the server → no failed requests.
+- Reboot the server → the app serves again, and `kajo status` works once the daemon is up.
+- Deploy a version whose health check fails → the old version keeps serving, and the error shows the container's log tail.
+
+## Log

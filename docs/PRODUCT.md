@@ -2,7 +2,7 @@
 
 What we want to build and for whom. This is target behavior, not built behavior. As each phase ships, the behavior it built moves into a spec under docs/specs, and the spec wins over this file. Phase status lives only in [ROADMAP.md](ROADMAP.md). The reasons behind the stack live in [DECISIONS.md](DECISIONS.md).
 
-`vps` is a working name for the binary and CLI. The final name is picked before P01.
+The product, binary and CLI are named `kajo` (D013). How the parts fit: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Problem
 
@@ -25,20 +25,20 @@ Existing tools miss this:
 
 ## Use cases
 
-- **UC1 Add a server.** `vps server add <ssh-target>` runs through the system `ssh` binary, so ssh-config aliases, ssh-agent, ProxyJump and FIDO2 keys all work. It installs Docker, the daemon and Caddy. Where the CLI can't reach the server, `--manual` prints a one-line bootstrap command with a short-lived join token to run on the server. On an existing server it never touches what is already running. If ports 80/443 are taken, it stops before changing anything and reports what holds them (takeover and coexist modes: UC15).
-- **UC2 First deploy of a repo.** `vps init` writes `vps.yaml`, plus a Dockerfile if one is missing. `vps deploy` returns an HTTPS URL: a custom domain, or `app.<ip>.sslip.io` when there is no domain.
-- **UC3 Full-stack app.** Web + worker + Postgres + Redis + cron declared in one `vps.yaml`. Services reach each other by name on the app's private network, and `DATABASE_URL`/`REDIS_URL` are injected.
+- **UC1 Add a server.** `kajo server add <ssh-target>` runs through the system `ssh` binary, so ssh-config aliases, ssh-agent, ProxyJump and FIDO2 keys all work. It installs Docker, the daemon and Caddy. Where the CLI can't reach the server over SSH, running `kajo server install` on the server does the same install and prints a connection string for `kajo context add`. A one-line `curl` installer arrives with signed releases. On an existing server it never touches what is already running. If ports 80/443 are taken, it stops before changing anything and reports what holds them (takeover and coexist modes: UC15).
+- **UC2 First deploy of a repo.** `kajo init` writes `kajo.yaml`, plus a Dockerfile if one is missing. `kajo deploy` returns an HTTPS URL: a custom domain, or `app.<ip>.sslip.io` when there is no domain.
+- **UC3 Full-stack app.** Web + worker + Postgres + Redis + cron declared in one `kajo.yaml`. Services reach each other by name on the app's private network, and `DATABASE_URL`/`REDIS_URL` are injected.
 - **UC4 Agent deploys.** Over MCP the agent inspects the project, plans (a dry-run diff), deploys, streams progress, health-checks and reports the URL. On failure it gets the relevant excerpt, not thousands of log lines.
 - **UC5 Env and secrets.** Set values or import a `.env` per environment. Agents can set values and list names, but the API never returns values to them.
 - **UC6 Environments.** Staging and production per app, with separate secrets, databases and domains, optionally on different servers. Promoting staging to production reuses the same image digest. Preview environments per pull request come later.
-- **UC7 Rollback.** `vps rollback` takes seconds. If a new release fails its health check, the old one keeps serving. If it fails inside the window after the switch, the tool switches back by itself.
-- **UC8 Databases.** Managed Postgres and Redis first, MySQL/MariaDB and MongoDB later. They are private to their app's network. Humans connect through `vps db connect`, a tunnel.
+- **UC7 Rollback.** `kajo rollback` takes seconds. If a new release fails its health check, the old one keeps serving. If it fails inside the window after the switch, the tool switches back by itself.
+- **UC8 Databases.** Managed Postgres and Redis first, MySQL/MariaDB and MongoDB later. They are private to their app's network. Humans connect through `kajo db connect`, a tunnel.
 - **UC9 Backups and restore.** Scheduled, encrypted database dumps and volume backups to any S3-compatible store (Cloudflare R2, RustFS on another VPS, Backblaze B2, AWS S3), with retention. Restore goes to a new database by default. A new VPS can be rebuilt from the bucket.
-- **UC10 Jobs.** One-off `vps run app -- npm run migrate`, a pre-deploy hook for migrations, and scheduled crons. All run in the release image with the app's env.
-- **UC11 CI/CD.** A GitHub Action or `vps deploy` with a CI token, push-to-deploy webhooks, and image deploys built in CI.
-- **UC12 Observe and debug.** `vps status` and bounded `vps logs` from the first release. `vps doctor`, metrics and notifications later.
+- **UC10 Jobs.** One-off `kajo run app -- npm run migrate`, a pre-deploy hook for migrations, and scheduled crons. All run in the release image with the app's env.
+- **UC11 CI/CD.** A GitHub Action or `kajo deploy` with a CI token, push-to-deploy webhooks, and image deploys built in CI.
+- **UC12 Observe and debug.** `kajo status` and bounded `kajo logs` from the first release. `kajo doctor`, metrics and notifications later.
 - **UC13 Access.** Create, scope, expire and revoke tokens for agents, CI and teammates, with an audit log of who did what and when.
-- **UC14 Approve risky actions.** Non-owner tokens are first hard-denied privileged actions, with a hint naming the command an owner would run. Later the denial becomes an approval request that a human approves with `vps approve <id>` or from a notification. An approval is bound to that exact action and its parameters.
+- **UC14 Approve risky actions.** Non-owner tokens are first hard-denied privileged actions, with a hint naming the command an owner would run. Later the denial becomes an approval request that a human approves with `kajo approve <id>` or from a notification. An approval is bound to that exact action and its parameters.
 - **UC15 Adopt existing servers.** Coexist with or take over an existing nginx or Caddy, bring pm2/systemd/compose apps in as containers, and move an app between servers.
 - **UC16 Upgrade the tool.** Upgrading the daemon never stops apps or Caddy.
 
@@ -62,7 +62,7 @@ This section states what is a security boundary and what is not, so nobody is mi
 IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never renumbered.
 
 ### SERVER
-- SERVER-1 Bootstrap runs through the system `ssh` binary with root or a sudo user and any ssh-config host. A `--manual` join-token one-liner is the fallback.
+- SERVER-1 Bootstrap runs through the system `ssh` binary with root or a sudo user and any ssh-config host. Running `kajo server install` on the server is the fallback; it prints a connection string (D014).
 - SERVER-2 Preflight before any change checks:
   - OS and arch;
   - RAM and swap (offers `--swap 2G` when RAM is under 2 GB and there is no swap);
@@ -77,11 +77,11 @@ IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never 
 
 ### ISOLATION
 - ISOLATION-1 Each (app, environment) gets its own Docker network. Its services and databases reach each other by name, and nothing is reachable across apps unless explicitly linked.
-- ISOLATION-2 Every service has a default memory limit, overridable in `vps.yaml`.
+- ISOLATION-2 Every service has a default memory limit, overridable in `kajo.yaml`.
 - ISOLATION-3 The daemon, Caddy and managed databases get protective OOM scores (systemd `OOMScoreAdjust`, container `oom_score_adj`), so the kernel kills a runaway app first.
 
 ### APP and BUILD
-- APP-1 `vps.yaml`, committed in the repo, declares:
+- APP-1 `kajo.yaml`, committed in the repo, declares:
   - services (web, worker) with ports, health check, resources, volumes and domains;
   - jobs;
   - per-environment overrides.
@@ -92,7 +92,7 @@ IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never 
   - A git URL + ref with a deploy key (later, with CI/CD).
 - APP-3 The CLI warns when the image arch doesn't match the server (an arm64 laptop building for an amd64 server).
 - APP-4 A generated Dockerfile is written into the repo so it is visible and editable.
-- APP-5 docker-compose files can be imported into `vps.yaml`; running compose files as-is is not supported.
+- APP-5 docker-compose files can be imported into `kajo.yaml`; running compose files as-is is not supported.
 
 ### DEPLOY and RELEASE
 - DEPLOY-1 A release is immutable: image digest, resolved non-secret config, git SHA, and actor. The last N releases (default 10) are kept with their images.
@@ -103,7 +103,7 @@ IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never 
 - DEPLOY-4 If a new release fails its health check, the old one keeps serving and the release is marked failed. If it fails inside the post-switch window, traffic switches back automatically.
 - DEPLOY-5 One deploy per app/environment at a time; a second caller gets an error naming the operation that holds the lock.
 - DEPLOY-6 A pre-deploy hook runs once in the new image before the switch (for migrations). If it fails, the deploy stops and the old release keeps serving.
-- DEPLOY-7 `vps rollback` switches to an earlier retained release.
+- DEPLOY-7 `kajo rollback` switches to an earlier retained release.
 
 ### ROUTING
 - ROUTING-1 One Caddy per server, configured only by the daemon through Caddy's admin API. Config is re-applied from daemon state on boot and never hand-edited.
@@ -115,17 +115,17 @@ IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never 
 - SECRETS-1 Secrets are encrypted at rest. Values are redacted everywhere listed in the security model.
 - SECRETS-2 `.env` import per environment. Export needs the owner scope.
 - SECRETS-3 Database credentials are generated and stored as secrets.
-- SECRETS-4 Secrets are not pinned to releases: a rollback uses current secrets by default. The exact rule is settled in the architecture.
+- SECRETS-4 Secrets are not pinned to releases: deploys and rollbacks use the current secret versions, and only an owner can restore the versions a release recorded (D019).
 
 ### ENVIRONMENTS
 - ENV-1 Environments are named per app (production, staging, custom names). Each has its own overrides, secrets, databases and domains, and can live on a different server.
-- ENV-2 `vps promote <from> <to>` deploys the same image digest to another environment.
+- ENV-2 `kajo promote <from> <to>` deploys the same image digest to another environment.
 - ENV-3 Each environment has a policy: `promote-only`, and later approval-required.
 
 ### DATA
 - DATA-1 Managed Postgres and Redis/Valkey, then MySQL/MariaDB and MongoDB.
 - DATA-2 Databases are private to their app's network and have resource limits.
-- DATA-3 `vps db connect` opens a tunnel for humans; there is no public database port by default.
+- DATA-3 `kajo db connect` opens a tunnel for humans; there is no public database port by default.
 
 ### BACKUP
 - BACKUP-1 Targets: any S3-compatible store, or local disk with a warning that it is not a real backup.
@@ -136,8 +136,8 @@ IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never 
 - BACKUP-6 A whole server can be rebuilt from a bucket: apps, databases, secrets and routes.
 
 ### JOBS
-- JOBS-1 One-off `vps run <app> -- <command>` runs in the current release image with the app's env.
-- JOBS-2 Scheduled crons in `vps.yaml` have an explicit timezone (default UTC), timeout, retry, and skip-if-still-running.
+- JOBS-1 One-off `kajo run <app> -- <command>` runs in the current release image with the app's env.
+- JOBS-2 Scheduled crons in `kajo.yaml` have an explicit timezone (default UTC), timeout, retry, and skip-if-still-running.
 - JOBS-3 Job history, logs and failure alerts.
 
 ### CICD
@@ -146,30 +146,30 @@ IDs are area-prefixed (`DEPLOY-3`) so phase plans can cite them. They are never 
 - CICD-3 Commit status updates.
 
 ### OBSERVE
-- OBSERVE-1 `vps status` shows every app's health, current release and URL.
-- OBSERVE-2 `vps logs` supports since, grep and follow. Output is capped by default at 200 lines / 32 KB, with pagination.
+- OBSERVE-1 `kajo status` shows every app's health, current release and URL.
+- OBSERVE-2 `kajo logs` supports since, grep and follow. Output is capped by default at 200 lines / 32 KB, with pagination.
 - OBSERVE-3 Later:
   - events and CPU/memory/disk per app;
   - crash-loop detection;
   - notifications to Discord, Slack, Telegram, email or a webhook;
-  - `vps doctor`.
+  - `kajo doctor`.
 - OBSERVE-4 No metrics or log-search stack (Prometheus, Grafana, ELK) in the core.
 
 ### AGENT
 - AGENT-1 Every command supports `--json` and has stable exit codes.
 - AGENT-2 Errors are structured as `{code, message, hint, next}`, where `next` lists commands that would move forward.
 - AGENT-3 Without a TTY the CLI never prompts; it fails and lists the missing flags.
-- AGENT-4 `vps plan` shows what would change. `apply` and `deploy` are idempotent.
-- AGENT-5 Long operations return an operation ID that can be watched with `vps op wait` and `vps op logs`.
+- AGENT-4 `kajo plan` shows what would change. `apply` and `deploy` are idempotent.
+- AGENT-5 Long operations return an operation ID that can be watched with `kajo op wait` and `kajo op logs`.
 - AGENT-6 Failures come back summarized: the failing build step, the crash exit code, the last relevant lines, and likely causes (port mismatch, missing env var).
-- AGENT-7 `vps mcp` (stdio) offers a curated set of about 20 tools mirroring CLI verbs, and only the tools the token's scopes allow.
-- AGENT-8 `vps agent init` writes:
+- AGENT-7 `kajo mcp` (stdio) offers a curated set of about 20 tools mirroring CLI verbs, and only the tools the token's scopes allow.
+- AGENT-8 `kajo agent init` writes:
   - an instructions snippet for AGENTS.md/CLAUDE.md;
   - a Claude Code skill;
   - MCP config for Claude Code, opencode and Codex.
 
   The docs also ship as `llms.txt`.
-- AGENT-9 `vps exec` runs only inside an app container and needs its own scope. No interface runs commands on the host.
+- AGENT-9 `kajo exec` runs only inside an app container and needs its own scope. No interface runs commands on the host.
 
 ### ACCESS
 - ACCESS-1 A token has a name, a kind (human, agent, ci), scopes, a resource selector (server, app, environment) and an expiry. Tokens are stored hashed.
