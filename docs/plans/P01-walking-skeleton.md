@@ -188,7 +188,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
 | Health check path | Daemon dials the container IP | Probe via `docker exec`, or a temporary published port | No port bookkeeping and no tooling needed in app images; the daemon only runs on Linux |
 
 ## Tasks
-- [ ] P01-T01 Spike: choose the server-side build path
+- [x] P01-T01 Spike: choose the server-side build path
   Done when: the Log records the result against this rule:
   - If the Engine API with BuildKit accepts an uploaded tar context, streams progress, and runs build steps under a cgroup parent with a memory cap → use the API.
   - Else if a `docker buildx build -` subprocess meets all three → use it.
@@ -244,3 +244,9 @@ Manual (needs a VPS you can wipe, plus one of your existing servers):
 - Deploy a version whose health check fails → the old version keeps serving, and the error shows the container's log tail.
 
 ## Log
+### P01-T01 · 2026-12-06
+Result: use the `docker buildx build -` subprocess (Docker 29.10, buildx 0.39, cgroup v2, systemd driver).
+- Engine API `/build` with BuildKit: accepts the uploaded tar and streams progress (protobuf in `moby.buildkit.trace` aux), but ignores `cgroupparent` and `memory`: RUN steps landed in `system.slice:docker:<id>` and a 300 MB allocation under a 128 MB `memory` option survived. Fails the rule.
+- `buildx build -` (tar on stdin, `--progress=plain`, `--cgroup-parent kajo-build.slice`): RUN steps run in `/kajo-build.slice/buildkit/<id>`, so a `MemoryMax=` on that slice caps every step (cgroup v2 limits are hierarchical). Meets all three.
+- Not run here: writing `memory.max` on the slice needs root, so the OOM itself is exercised by T05's `build_oom` integration test.
+Consequence: the server needs the docker CLI and buildx plugin; install writes `kajo-build.slice` with the build cap.
