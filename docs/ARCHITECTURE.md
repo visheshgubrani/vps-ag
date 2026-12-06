@@ -30,6 +30,14 @@ flowchart LR
   daemon -.->|image pulls| registry[Container registry]
 ```
 
+## Modules
+| Package | Owns |
+| --- | --- |
+| `cmd/kajo` | the binary's entry point |
+| `internal/cli` | CLI verbs, flags, output, errors, exit codes, contexts file |
+| `internal/api` | API types, error codes with their exit and HTTP codes, connection strings (leaf) |
+| `internal/secret` | `secret.Value`, which never prints its value (leaf) |
+
 ## Glossary
 - **Server**: a VPS with the kajo daemon installed. Each server is independent; there is no central control plane.
 - **Context**: the CLI's saved entry for one server: name, address, pinned cert fingerprint and token. The current context is the default target.

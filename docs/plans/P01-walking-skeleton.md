@@ -2,7 +2,7 @@
 
 Format: 4
 Kind: feature
-Approved: P01-T01–T08 (user, 2026-12-06)
+Approved: 2026-12-06 all
 Depends on: none
 Touches: `go.mod`, `go.sum`, `cmd/kajo/`, `internal/`, `examples/hello/`, `Makefile`, `.golangci.yml`, `.gitignore`, `AGENTS.md`
 Read: D001, D002, D004, D005, D006, D011, D012, D013, D014, D015, D016, D017, D020, D021, D022, D023, D024, D025, D026, D029; `docs/DATA-MODEL.md`; `docs/GO.md`; PRODUCT.md areas SERVER, ISOLATION, APP, ROUTING, OBSERVE, AGENT-1–3
@@ -193,7 +193,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - If the Engine API with BuildKit accepts an uploaded tar context, streams progress, and runs build steps under a cgroup parent with a memory cap → use the API.
   - Else if a `docker buildx build -` subprocess meets all three → use it.
   - Else → block.
-- [ ] P01-T02 Scaffold the module and the CLI contract
+- [x] P01-T02 Scaffold the module and the CLI contract
   Done when:
   - C11 and C22 hold, with tests for `--json` errors, exit codes, `missing_flag` without a TTY, and masked malformed connection strings.
   - `make dist` cross-compiles linux/amd64, linux/arm64 and darwin/arm64.

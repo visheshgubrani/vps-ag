@@ -4,18 +4,20 @@ An agent-first deploy tool for VPSes. A daemon on each server runs Docker apps, 
 Stack: Go (one static binary for CLI, MCP server and daemon), Docker Engine API, Caddy admin API, SQLite.
 
 ## Commands
-The Go commands are unverified until P01 creates the module; P01 replaces each with the checked command.
-- Setup: `go mod download` (to be verified in P01)
-- Format: `make fmt` (to be verified in P01)
-- Dev: `go run ./cmd/kajo --help` (to be verified in P01)
-- Test one file: `go test ./<package>/ -run <TestName>` (to be verified in P01)
-- Fast check: `make check` (to be verified in P01)
-- Full check: `make check-full` (to be verified in P01)
+- Setup: `go mod download`
+- Format: `make fmt`
+- Dev: `go run ./cmd/kajo --help`
+- Test one file: `go test ./<package>/ -run <TestName>`
+- Fast check: `make check` (read-only, offline; first run installs the pinned golangci-lint into `.bin/`)
+- Full check: `make check-full` (adds tidy, `make test-integration` on Linux Docker, govulncheck, `make dist`)
 - Docs check: `python3 /home/akira/.claude/skills/clean-dev/scripts/check_docs.py .`
 - Phase diff: `python3 /home/akira/.claude/skills/clean-dev/scripts/phase_diff.py <phase>`
 
 ## Where things live
-One owner per concern. P01 creates the first owners and lists them here at its close; until then, search before adding shared code.
+One owner per concern; search before adding shared code.
+- API contract, error codes and exit codes, connection strings → `internal/api`
+- Secret wrapper type → `internal/secret`
+- CLI verbs, output, errors and contexts → `internal/cli` (env only in `config.go`)
 
 ## When you change
 - A CLI verb is added or changed → keep its `--json` shape and exit codes stable; from P05 on, add or update its MCP tool and the scope that guards it.
