@@ -209,8 +209,10 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - interrupted operations marked failed, and their containers removed, after the daemon is killed mid-deploy.
 
   Checkpoint: the API, operation and lock seam that every later task and phase copies.
+- [ ] P01-T09 Fix review findings
+  Done when: every finding that Review 1 routes to P01-T09 is fixed, each with a test.
 - [ ] P01-T04 Manage Caddy and app networks
-  Done when: C18 and the Caddy part of C19 hold. Integration tests against local Docker cover:
+  Done when: C18, the Caddy part of C19, and the Caddy part of C23 (config reloaded from state on boot) hold. Integration tests against local Docker cover:
   - 100 networks created;
   - Caddy attached to all 100, with start time and memory recorded in the Log;
   - a cross-app connection refused;
@@ -227,7 +229,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
 - [ ] P01-T06 Add status and logs
   Done when: C20 and C21 hold, including the size caps, cursor paging, `--grep`, and `--follow` ending cleanly on interrupt.
 - [ ] P01-T07 Install over ssh and on the server
-  Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.
+  Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. The daemon listens on the API port stored in the server row, and rejects an invalid port override. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.
 - [ ] P01-T08 Measure the performance targets
   Done when: C24's three numbers are in the Log, with the command that measured each against 20 deployed copies of `examples/hello/`.
 
@@ -250,3 +252,21 @@ Result: use the `docker buildx build -` subprocess (Docker 29.10, buildx 0.39, c
 - `buildx build -` (tar on stdin, `--progress=plain`, `--cgroup-parent kajo-build.slice`): RUN steps run in `/kajo-build.slice/buildkit/<id>`, so a `MemoryMax=` on that slice caps every step (cgroup v2 limits are hierarchical). Meets all three.
 - Not run here: writing `memory.max` on the slice needs root, so the OOM itself is exercised by T05's `build_oom` integration test.
 Consequence: the server needs the docker CLI and buildx plugin; install writes `kajo-build.slice` with the build cap.
+
+### Review 1 · 2026-12-06
+Checkpoint review of P01-T03 (99c1c9a), in a fresh context.
+- `internal/ops/runner.go` `finish` — a failed op that is already an environment's `active_op_id` has its serving containers removed (a switch followed by a cleanup error, or SIGTERM in the last step) — skip cleanup for live op IDs, and test a switch-then-fail op → P01-T09
+- `internal/ops/runner.go` `Recover` — one failed orphan removal aborts boot, so the daemon crash-loops — log each failed removal and continue; only store errors stay fatal → P01-T09
+- `internal/ops` recovery tests — nothing proves a container of an `active_op_id` survives boot — add that fixture and assert it is kept (unit and integration) → P01-T09
+- `internal/cli/root.go` `versionCommand` — `kajo version` fails offline with exit 5 or 6 — keep it local; the client tests cover pinning and auth until `status` lands → P01-T09
+- `internal/daemon/config.go` `LoadConfig` — the API port comes from env or `:7443`, while the server row's port is never read, and a bad override is ignored — read the row in the daemon, reject a bad override → P01-T07 (install writes the port)
+- `internal/ops/runner.go` `run`/`finish` — shutdown-time finishing had no deadline — 30 s timeout → fixed
+- `internal/ops/runner.go` `Start` — a missing environment became 500 `internal` — map it to `not_found` → fixed
+- `internal/ops/logs.go` `write` — op log write errors were dropped — stop writing and log the error once → fixed
+- `internal/store` — `SetServerSettings` had no caller; `EnvLockKey` was exported for no importer — deleted; unexported → fixed
+- `internal/store/migrate.go` `migrate` — first boot snapshotted an empty database — skip when nothing is applied → fixed
+- `internal/store/operations.go` `StartOp` — redundant holder app/env assignment — removed → fixed
+- `internal/daemon/ratelimit.go` — full-IPv6 keys and eviction that favours blocked peers → backlog
+- `internal/daemon/daemon.go` — unbounded TLS handshake warnings from scanners → backlog
+- T04's Done when now names the Caddy part of C23, so the deferral isn't lost → fixed
+Choices: all accepted except `kajo version` calling the API (routed above). Checkpoint stays until P01-T09 passes.

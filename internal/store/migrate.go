@@ -106,7 +106,8 @@ func (s *Store) migrate(ctx context.Context, fsys fs.FS, snapshotDir string) err
 	if len(pending) == 0 {
 		return nil
 	}
-	if snapshotDir != "" {
+	// A database with nothing applied yet is empty; a copy of it saves nothing.
+	if snapshotDir != "" && len(applied) > 0 {
 		if err := s.snapshot(ctx, snapshotDir); err != nil {
 			return err
 		}

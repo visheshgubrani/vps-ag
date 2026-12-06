@@ -237,6 +237,17 @@ func TestRecoverAfterCrash(t *testing.T) {
 	}
 }
 
+func TestStartOnMissingEnvIsNotFound(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	n := deploy("ghost")
+	n.CreateEnv = false
+	_, err := h.runner.Start(t.Context(), n, func(context.Context, *ops.Op) error { return nil })
+	if e, ok := errors.AsType[*api.Error](err); !ok || e.Code != api.CodeNotFound {
+		t.Errorf("err = %v, want not_found", err)
+	}
+}
+
 func TestGetUnknownIsNotFound(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

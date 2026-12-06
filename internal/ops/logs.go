@@ -29,6 +29,7 @@ type liveLog struct {
 	f         *os.File
 	size      int
 	truncated bool
+	writeErr  error
 	done      bool
 	// notify is closed and replaced on every write and at the end.
 	notify chan struct{}
@@ -61,6 +62,9 @@ func (r *Runner) closeLog(id string) {
 	}
 	lv.mu.Lock()
 	defer lv.mu.Unlock()
+	if lv.writeErr != nil {
+		r.cfg.Logger.Error("write op log", "op_id", id, "err", lv.writeErr)
+	}
 	if err := lv.f.Close(); err != nil {
 		r.cfg.Logger.Error("close op log", "op_id", id, "err", err)
 	}
@@ -86,8 +90,14 @@ func (lv *liveLog) write(at time.Time, text string) {
 		}
 		b.WriteString(entry)
 	}
-	n, _ := io.WriteString(lv.f, b.String())
+	n, err := io.WriteString(lv.f, b.String())
 	lv.size += n
+	if err != nil {
+		// Usually a full disk: stop writing rather than lose lines silently
+		// one at a time; the daemon log records why.
+		lv.truncated = true
+		lv.writeErr = err
+	}
 	close(lv.notify)
 	lv.notify = make(chan struct{})
 }

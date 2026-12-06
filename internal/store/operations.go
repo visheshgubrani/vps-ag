@@ -50,8 +50,8 @@ type NewOp struct {
 	CreateEnv bool
 }
 
-// EnvLockKey is the lock key for operations that change an environment.
-func EnvLockKey(envID string) string { return "env:" + envID }
+// envLockKey is the lock key for operations that change an environment.
+func envLockKey(envID string) string { return "env:" + envID }
 
 // StartOp inserts a running operation holding its environment's lock. A first
 // deploy creates the app, environment and subnet in the same transaction, so
@@ -71,12 +71,11 @@ func (s *Store) StartOp(ctx context.Context, n NewOp) (Operation, error) {
 		if err != nil {
 			return err
 		}
-		op.EnvID, op.LockKey = envID, EnvLockKey(envID)
+		op.EnvID, op.LockKey = envID, envLockKey(envID)
 		// Writes are serialized, so this check and the insert below can't
 		// interleave with another writer; the partial unique index backs it up.
 		holder, err := runningOpByLock(ctx, tx, op.LockKey)
 		if err == nil {
-			holder.App, holder.Env = n.App, n.Env
 			return &LockedError{Holder: holder}
 		}
 		if !errors.Is(err, ErrNotFound) {

@@ -73,4 +73,6 @@ Outlines:
 
 ### Platform
 - Root-only unix socket so the CLI works on the server itself without a token (P01 design, 2026-12-06)
+- Auth lockout keys IPv6 peers by /64 and evicts unblocked entries before blocked ones (P01 review, 2026-12-06)
+- Sample or drop TLS handshake errors from scanners in the daemon log (P01 review, 2026-12-06)
 - Check that Let's Encrypt rate limits on sslip.io don't block default URLs at scale; Caddy falls back to ZeroSSL (P01 design, 2026-12-06)

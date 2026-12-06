@@ -47,12 +47,3 @@ func (s *Store) Server(ctx context.Context) (Server, error) {
 	srv.PublicIP = ip.String
 	return srv, nil
 }
-
-// SetServerSettings updates the settings install chose.
-func (s *Store) SetServerSettings(ctx context.Context, publicIP, pool string, apiPort int) error {
-	if _, err := s.w.ExecContext(ctx,
-		`UPDATE server SET public_ip = ?, network_pool = ?, api_port = ?`, nullStr(publicIP), pool, apiPort); err != nil {
-		return fmt.Errorf("update server: %w", err)
-	}
-	return nil
-}

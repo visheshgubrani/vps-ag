@@ -88,15 +88,21 @@ func tables(t *testing.T, dir string) map[string]bool {
 func TestMigrationsSnapshotOnlyWhenPending(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	for range 2 {
-		s, err := open(t, dir, nil)
+	one := fstest.MapFS{"0001_a.sql": {Data: []byte("CREATE TABLE a (x INTEGER);")}}
+	two := fstest.MapFS{"0001_a.sql": one["0001_a.sql"], "0002_b.sql": {Data: []byte("CREATE TABLE b (x INTEGER);")}}
+	for i, m := range []fstest.MapFS{one, one, two} {
+		s, err := open(t, dir, m)
 		if err != nil {
 			t.Fatal(err)
 		}
 		_ = s.Close()
-	}
-	if n := len(snapshots(t, dir)); n != 1 {
-		t.Errorf("snapshots = %d, want 1 (none when nothing is pending)", n)
+		want := 0 // an empty database and a run with nothing pending get no snapshot
+		if i == 2 {
+			want = 1
+		}
+		if n := len(snapshots(t, dir)); n != want {
+			t.Errorf("open %d: snapshots = %d, want %d", i, n, want)
+		}
 	}
 }
 
@@ -160,8 +166,8 @@ func TestUnknownNewerMigrationStarts(t *testing.T) {
 		t.Fatalf("older daemon on newer schema: %v", err)
 	}
 	_ = s.Close()
-	if n := len(snapshots(t, dir)); n != 1 {
-		t.Errorf("snapshots = %d, want 1", n)
+	if n := len(snapshots(t, dir)); n != 0 {
+		t.Errorf("snapshots = %d, want 0", n)
 	}
 }
 

@@ -84,12 +84,17 @@ func (r *Runner) Start(ctx context.Context, n store.NewOp, fn Func) (*Op, error)
 			WithHint("wait for it to finish, then retry").
 			WithNext("kajo status")
 	}
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, api.Errorf(api.CodeNotFound, "no environment %s/%s", n.App, n.Env).WithNext("kajo status")
+	}
 	if err != nil {
 		return nil, err
 	}
 	lv, err := r.openLog(row.ID)
 	if err != nil {
-		_ = r.cfg.Store.FinishOp(context.WithoutCancel(ctx), row.ID, api.OpFailed, api.CodeInternal, "could not open the operation log")
+		fctx, cancel := finishContext(ctx)
+		defer cancel()
+		_ = r.cfg.Store.FinishOp(fctx, row.ID, api.OpFailed, api.CodeInternal, "could not open the operation log")
 		return nil, err
 	}
 	op := &Op{ID: row.ID, EnvID: row.EnvID, App: n.App, Env: n.Env, Actor: n.Actor, runner: r, log: lv, steps: []api.Step{}}
@@ -99,14 +104,26 @@ func (r *Runner) Start(ctx context.Context, n store.NewOp, fn Func) (*Op, error)
 	case <-r.stopped:
 	case <-ctx.Done():
 	}
-	r.finish(context.WithoutCancel(ctx), op, errors.New("daemon is shutting down"))
+	fctx, cancel := finishContext(ctx)
+	defer cancel()
+	r.finish(fctx, op, errors.New("daemon is shutting down"))
 	return nil, api.Errorf(api.CodeInternal, "the daemon is shutting down").WithHint("retry once it is back")
 }
 
 func (r *Runner) run(ctx context.Context, j job) {
 	err := j.fn(ctx, j.op)
-	// Finishing must happen even when the daemon is stopping.
-	r.finish(context.WithoutCancel(ctx), j.op, err)
+	fctx, cancel := finishContext(ctx)
+	defer cancel()
+	r.finish(fctx, j.op, err)
+}
+
+// finishTimeout bounds recording an operation's result and its cleanup.
+const finishTimeout = 30 * time.Second
+
+// finishContext outlives ctx, because results must be recorded even while
+// the daemon stops, but still has a deadline.
+func finishContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 }
 
 func (r *Runner) finish(ctx context.Context, op *Op, err error) {
