@@ -1,0 +1,42 @@
+{
+	"admin": {
+		"listen": "unix//run/kajo-admin/admin.sock|0600",
+		"config": {
+			"persist": true
+		}
+	},
+	"apps": {
+		"http": {
+			"servers": {
+				"kajo": {
+					"listen": [
+						":443"
+					],
+					"routes": [
+						{
+							"handle": [
+								{
+									"handler": "static_response",
+									"status_code": 404
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		"tls": {
+			"automation": {
+				"policies": [
+					{
+						"issuers": [
+							{
+								"module": "internal"
+							}
+						]
+					}
+				]
+			}
+		}
+	}
+}

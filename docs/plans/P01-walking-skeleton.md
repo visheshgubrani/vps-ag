@@ -211,7 +211,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   Checkpoint: the API, operation and lock seam that every later task and phase copies.
 - [x] P01-T09 Fix review findings
   Done when: every finding that Review 1 routes to P01-T09 is fixed, each with a test.
-- [ ] P01-T04 Manage Caddy and app networks
+- [x] P01-T04 Manage Caddy and app networks
   Done when: C18, the Caddy part of C19, and the Caddy part of C23 (config reloaded from state on boot) hold. Integration tests against local Docker cover:
   - 100 networks created;
   - Caddy attached to all 100, with start time and memory recorded in the Log;
@@ -276,3 +276,9 @@ P01-T09 (020e01b) addresses the four Review 1 findings routed to it; the T03 che
 
 ### P01-T03 · cleared · 2026-12-08
 P01-T09 (020e01b) verified in a fresh context: all four Review 1 findings fixed. The test helper that sets active_op_id now waits on SQLite locks. A failed FinishOp keeps that op's containers until the next boot's recovery removes them, which is intended.
+
+### P01-T04 · 2026-12-08
+Measured by `go test -tags integration -run TestCaddyJoinsHundredAppNetworks -v ./internal/ops/` on local Docker 29.10 (cgroup v2):
+- 100 app networks created in 3.6 s;
+- Caddy started, joined all 100 and answered on its admin socket in 3.8–4.0 s;
+- Caddy memory with 100 networks and an empty config: 15–16 MB.

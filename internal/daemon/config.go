@@ -13,6 +13,9 @@ type Config struct {
 	StateDir   string
 	Listen     string
 	DockerHost string
+	// CaddySocketDir holds Caddy's admin socket; systemd-tmpfiles creates
+	// it at boot as root 0700 (C25).
+	CaddySocketDir string
 	// LogOutput receives the daemon's JSON log.
 	LogOutput io.Writer
 }
@@ -21,10 +24,11 @@ type Config struct {
 // reads environment variables.
 func LoadConfig() Config {
 	c := Config{
-		StateDir:   "/var/lib/kajo",
-		Listen:     ":7443",
-		DockerHost: "unix:///var/run/docker.sock",
-		LogOutput:  os.Stdout,
+		StateDir:       "/var/lib/kajo",
+		Listen:         ":7443",
+		DockerHost:     "unix:///var/run/docker.sock",
+		CaddySocketDir: "/run/kajo-admin",
+		LogOutput:      os.Stdout,
 	}
 	if v := os.Getenv("KAJO_STATE_DIR"); v != "" {
 		c.StateDir = v

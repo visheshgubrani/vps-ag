@@ -1,0 +1,69 @@
+{
+	"admin": {
+		"listen": "unix//run/kajo-admin/admin.sock|0600",
+		"config": {
+			"persist": true
+		}
+	},
+	"apps": {
+		"http": {
+			"servers": {
+				"kajo": {
+					"listen": [
+						":443"
+					],
+					"routes": [
+						{
+							"match": [
+								{
+									"host": [
+										"blog.example.com"
+									]
+								}
+							],
+							"handle": [
+								{
+									"handler": "reverse_proxy",
+									"upstreams": [
+										{
+											"dial": "k7000800000000000abcd-web:3000"
+										}
+									]
+								}
+							],
+							"terminal": true
+						},
+						{
+							"match": [
+								{
+									"host": [
+										"web.shop.203-0-113-7.sslip.io"
+									]
+								}
+							],
+							"handle": [
+								{
+									"handler": "reverse_proxy",
+									"upstreams": [
+										{
+											"dial": "k7c3e9f001a2b3c4d5e6f-web:8080"
+										}
+									]
+								}
+							],
+							"terminal": true
+						},
+						{
+							"handle": [
+								{
+									"handler": "static_response",
+									"status_code": 404
+								}
+							]
+						}
+					]
+				}
+			}
+		}
+	}
+}

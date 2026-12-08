@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/visheshgubrani/kajo/internal/api"
+	"github.com/visheshgubrani/kajo/internal/caddy"
 	"github.com/visheshgubrani/kajo/internal/docker"
 	"github.com/visheshgubrani/kajo/internal/install"
 	"github.com/visheshgubrani/kajo/internal/ops"
@@ -52,6 +53,12 @@ func Run(ctx context.Context, cfg Config) error {
 	runner := ops.New(ops.Config{Store: st, Docker: dk, LogDir: cfg.opsDir(), Logger: log})
 	if err := runner.Recover(ctx); err != nil {
 		return fmt.Errorf("boot recovery: %w", err)
+	}
+	// Caddy keeps serving its last config if this fails; the API still
+	// starts so the failure can be inspected, and the next boot retries.
+	proxy := caddy.New(caddy.Config{Docker: dk, Logger: log, SocketDir: cfg.CaddySocketDir})
+	if err := ops.RestoreRouting(ctx, st, dk, proxy); err != nil {
+		log.Error("restore routing", "err", err)
 	}
 	apiServer := NewServer(ServerConfig{Store: st, Runner: runner, Logger: log, StateDir: cfg.StateDir})
 

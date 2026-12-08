@@ -19,11 +19,12 @@ One owner per concern; search before adding shared code.
 - Secret wrapper type → `internal/secret`
 - CLI verbs, output, errors, contexts and the pinned API client → `internal/cli` (env only in `config.go`)
 - SQLite state, migrations and every query → `internal/store`
-- Docker Engine access and kajo's labels → `internal/docker`
+- Docker Engine access, kajo's labels, network names and upstream aliases → `internal/docker`
+- Caddy config rendering, the Caddy container and the routing lock → `internal/caddy`
 - Operations, locks, op logs and boot recovery → `internal/ops`
 - API cert and owner token creation → `internal/install`
 - Daemon HTTP server, TLS, token auth, rate limiting, SSE and wiring → `internal/daemon` (env only in `config.go`)
-- Patterns: a mutating endpoint calls `ops.Runner.Start` with a `store.NewOp`; the lock is the operation row
+- Patterns: a mutating endpoint calls `ops.Runner.Start` with a `store.NewOp`; the lock is the operation row. Every routing change goes through `caddy.Manager.Sync`, reading routes from the store inside it
 
 ## When you change
 - A CLI verb is added or changed → keep its `--json` shape and exit codes stable; from P05 on, add or update its MCP tool and the scope that guards it.
