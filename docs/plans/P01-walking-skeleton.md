@@ -273,3 +273,6 @@ Choices: all accepted except `kajo version` calling the API (routed above). Chec
 
 ### Ready for review · 2026-12-08
 P01-T09 (020e01b) addresses the four Review 1 findings routed to it; the T03 checkpoint awaits clearing. Full check → pass. Docs check → 0 errors.
+
+### P01-T03 · cleared · 2026-12-08
+P01-T09 (020e01b) verified in a fresh context: all four Review 1 findings fixed. The test helper that sets active_op_id now waits on SQLite locks. A failed FinishOp keeps that op's containers until the next boot's recovery removes them, which is intended.

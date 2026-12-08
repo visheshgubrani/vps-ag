@@ -261,7 +261,7 @@ func TestStartOnMissingEnvIsNotFound(t *testing.T) {
 // switch does.
 func (h *harness) setActiveOp(t *testing.T, envID, opID string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", h.dbPath)
+	db, err := sql.Open("sqlite", "file:"+h.dbPath+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
