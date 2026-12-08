@@ -61,7 +61,8 @@ func exists(t *testing.T, mc *client.Client, id string) bool {
 // runner against real Docker.
 func TestRecoverRemovesContainersOfKilledDaemon(t *testing.T) {
 	dir := t.TempDir()
-	st, err := store.Open(t.Context(), store.Options{Path: filepath.Join(dir, "state.db")})
+	dbPath := filepath.Join(dir, "state.db")
+	st, err := store.Open(t.Context(), store.Options{Path: dbPath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +84,17 @@ func TestRecoverRemovesContainersOfKilledDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Another environment is serving from a finished deploy's containers.
+	served, err := st.StartOp(t.Context(), store.NewOp{Kind: api.OpDeploy, App: "itest-serving", Env: "production", CreateEnv: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.FinishOp(t.Context(), served.ID, api.OpSucceeded, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	h := &harness{dbPath: dbPath}
+	h.setActiveOp(t, served.EnvID, served.ID)
+	serving := startContainer(t, mc, "kajo-itest-recover-serving", appLabels(served.ID))
 	mine := startContainer(t, mc, "kajo-itest-recover-crashed", appLabels(crashed.ID))
 	notOurs := startContainer(t, mc, "kajo-itest-recover-not-ours", map[string]string{"example": "x"})
 
@@ -96,6 +108,9 @@ func TestRecoverRemovesContainersOfKilledDaemon(t *testing.T) {
 	}
 	if exists(t, mc, mine) {
 		t.Error("the crashed deploy's container is still there")
+	}
+	if !exists(t, mc, serving) {
+		t.Error("recovery removed a container that serves an environment")
 	}
 	if !exists(t, mc, notOurs) {
 		t.Error("recovery removed a container kajo does not manage")

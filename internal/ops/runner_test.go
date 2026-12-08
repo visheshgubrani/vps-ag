@@ -2,6 +2,7 @@ package ops_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	_ "modernc.org/sqlite"
 
 	"github.com/visheshgubrani/kajo/internal/api"
 	"github.com/visheshgubrani/kajo/internal/docker"
@@ -21,6 +23,8 @@ import (
 type fakeDocker struct {
 	mu         sync.Mutex
 	containers []docker.Container
+	// stuck holds IDs whose removal fails.
+	stuck map[string]bool
 }
 
 func (f *fakeDocker) ListManaged(_ context.Context, role docker.Role) ([]docker.Container, error) {
@@ -38,6 +42,9 @@ func (f *fakeDocker) ListManaged(_ context.Context, role docker.Role) ([]docker.
 func (f *fakeDocker) RemoveContainer(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.stuck[id] {
+		return errors.New("removal already in progress")
+	}
 	f.containers = slices.DeleteFunc(f.containers, func(c docker.Container) bool { return c.ID == id })
 	return nil
 }
@@ -62,6 +69,7 @@ func (f *fakeDocker) ids() []string {
 }
 
 type harness struct {
+	dbPath string
 	st     *store.Store
 	docker *fakeDocker
 	runner *ops.Runner
@@ -71,7 +79,8 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(t.Context(), store.Options{Path: filepath.Join(dir, "state.db")})
+	dbPath := filepath.Join(dir, "state.db")
+	st, err := store.Open(t.Context(), store.Options{Path: dbPath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +88,7 @@ func newHarness(t *testing.T) *harness {
 	if _, err := st.EnsureServer(t.Context(), "test"); err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{st: st, docker: &fakeDocker{}}
+	h := &harness{dbPath: dbPath, st: st, docker: &fakeDocker{stuck: map[string]bool{}}}
 	h.cfg = ops.Config{Store: st, Docker: h.docker, LogDir: filepath.Join(dir, "ops"), Logger: slog.New(slog.DiscardHandler)}
 	h.serve(t)
 	return h
@@ -245,6 +254,63 @@ func TestStartOnMissingEnvIsNotFound(t *testing.T) {
 	_, err := h.runner.Start(t.Context(), n, func(context.Context, *ops.Op) error { return nil })
 	if e, ok := errors.AsType[*api.Error](err); !ok || e.Code != api.CodeNotFound {
 		t.Errorf("err = %v, want not_found", err)
+	}
+}
+
+// setActiveOp makes opID the environment's runtime generation, as a deploy's
+// switch does.
+func (h *harness) setActiveOp(t *testing.T, envID, opID string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", h.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.ExecContext(t.Context(), `UPDATE environments SET active_op_id = ? WHERE id = ?`, opID, envID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFailedOpThatSwitchedKeepsServingContainers(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	op, err := h.runner.Start(t.Context(), deploy("shop"), func(ctx context.Context, op *ops.Op) error {
+		op.Step(ctx, "remove previous containers")
+		h.docker.add("serving", op.ID)
+		h.setActiveOp(t, op.EnvID, op.ID)
+		return errors.New("docker: remove old container: timeout")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, final := follow(t, h.runner, op.ID)
+	if final.State != api.OpFailed {
+		t.Fatalf("final = %+v", final)
+	}
+	if diff := cmp.Diff([]string{"serving"}, h.docker.ids()); diff != "" {
+		t.Errorf("containers (-want +got):\n%s", diff)
+	}
+}
+
+func TestRecoverKeepsServingAndSurvivesStuckRemoval(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	served, err := h.runner.Start(t.Context(), deploy("shop"), func(context.Context, *ops.Op) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	follow(t, h.runner, served.ID)
+	h.setActiveOp(t, served.EnvID, served.ID)
+	h.docker.add("serving", served.ID)
+	h.docker.add("stuck", "gone-op-1")
+	h.docker.add("orphan", "gone-op-2")
+	h.docker.stuck["stuck"] = true
+
+	if err := h.runner.Recover(t.Context()); err != nil {
+		t.Fatalf("one stuck container must not fail boot: %v", err)
+	}
+	if diff := cmp.Diff([]string{"serving", "stuck"}, h.docker.ids()); diff != "" {
+		t.Errorf("containers (-want +got):\n%s", diff)
 	}
 }
 

@@ -201,7 +201,13 @@ func TestContextLifecycle(t *testing.T) {
 
 func TestVersionJSON(t *testing.T) {
 	t.Parallel()
-	r := runCLI(t, newEnv(t), "", "version", "--json")
+	env := newEnv(t)
+	// A selected server that can't be reached must not affect version.
+	env.Connect = api.Connection{Token: testToken, Host: "127.0.0.1", Port: 1, Pin: testPin}.String()
+	r := runCLI(t, env, "", "version", "--json")
+	if r.code != 0 {
+		t.Fatalf("version with an unreachable server: %+v", r)
+	}
 	var v struct {
 		Version string `json:"version"`
 	}

@@ -209,7 +209,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - interrupted operations marked failed, and their containers removed, after the daemon is killed mid-deploy.
 
   Checkpoint: the API, operation and lock seam that every later task and phase copies.
-- [ ] P01-T09 Fix review findings
+- [x] P01-T09 Fix review findings
   Done when: every finding that Review 1 routes to P01-T09 is fixed, each with a test.
 - [ ] P01-T04 Manage Caddy and app networks
   Done when: C18, the Caddy part of C19, and the Caddy part of C23 (config reloaded from state on boot) hold. Integration tests against local Docker cover:

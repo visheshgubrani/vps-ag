@@ -4,7 +4,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 
@@ -90,35 +89,16 @@ func (a *app) rootCommand() *cobra.Command {
 	return root
 }
 
-type versionOutput struct {
-	Version string          `json:"version"`
-	Server  *api.ServerInfo `json:"server,omitzero"`
-}
-
 func (a *app) versionCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Print the CLI version, and the server's when one is selected",
+		Short: "Print the CLI version",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			v := versionOutput{Version: api.Version()}
-			t, err := resolveTarget(a.env, a.contexts)
-			switch {
-			case err == nil:
-				var info api.ServerInfo
-				if err := newAPIClient(t).getJSON(cmd.Context(), "/v1/server", &info); err != nil {
-					return err
-				}
-				v.Server = &info
-			case !isCode(err, api.CodeNotFound):
-				return err
-			}
-			return a.out.result(v, func(w io.Writer) {
-				_, _ = fmt.Fprintf(w, "client: %s\n", v.Version)
-				if v.Server != nil {
-					_, _ = fmt.Fprintf(w, "server: %s (%s, %s %s/%s)\n", v.Server.Version, v.Server.Name, v.Server.ID, v.Server.OS, v.Server.Arch)
-				}
-			})
+		RunE: func(*cobra.Command, []string) error {
+			v := struct {
+				Version string `json:"version"`
+			}{api.Version()}
+			return a.out.result(v, func(w io.Writer) { _, _ = io.WriteString(w, v.Version+"\n") })
 		},
 	}
 }

@@ -4,7 +4,6 @@ package ops
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -151,8 +150,17 @@ func (r *Runner) finish(ctx context.Context, op *Op, err error) {
 }
 
 // removeOpContainers removes only the containers the operation started, so a
-// failure never touches another operation's containers.
+// failure never touches another operation's containers. An operation that
+// already switched an environment to its containers keeps them: they serve.
 func (r *Runner) removeOpContainers(ctx context.Context, opID string) error {
+	live, err := r.cfg.Store.LiveOpIDs(ctx)
+	if err != nil {
+		return err
+	}
+	if live[opID] {
+		r.cfg.Logger.Warn("failed operation is serving; keeping its containers", "op_id", opID)
+		return nil
+	}
 	cs, err := r.cfg.Docker.ListManaged(ctx, docker.RoleApp)
 	if err != nil {
 		return err
@@ -168,7 +176,8 @@ func (r *Runner) removeOpContainers(ctx context.Context, opID string) error {
 
 // Recover runs at boot: it marks interrupted operations failed and removes
 // app containers that belong neither to a runtime generation nor to a
-// running operation.
+// running operation. A container that can't be removed is logged and left,
+// so one stuck container never keeps the daemon from starting.
 func (r *Runner) Recover(ctx context.Context) error {
 	ids, err := r.cfg.Store.FailRunningOps(ctx, "interrupted by a daemon restart")
 	if err != nil {
@@ -185,16 +194,14 @@ func (r *Runner) Recover(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
 	for _, c := range cs {
 		if live[c.Labels[docker.LabelOp]] {
 			continue
 		}
 		r.cfg.Logger.Info("removing orphaned container", "container", c.Name, "op_id", c.Labels[docker.LabelOp])
-		errs = append(errs, r.cfg.Docker.RemoveContainer(ctx, c.ID))
-	}
-	if err := errors.Join(errs...); err != nil {
-		return fmt.Errorf("remove orphaned containers: %w", err)
+		if err := r.cfg.Docker.RemoveContainer(ctx, c.ID); err != nil {
+			r.cfg.Logger.Error("remove orphaned container", "container", c.Name, "err", err)
+		}
 	}
 	return nil
 }
