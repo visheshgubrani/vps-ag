@@ -270,3 +270,6 @@ Checkpoint review of P01-T03 (99c1c9a), in a fresh context.
 - `internal/daemon/daemon.go` — unbounded TLS handshake warnings from scanners → backlog
 - T04's Done when now names the Caddy part of C23, so the deferral isn't lost → fixed
 Choices: all accepted except `kajo version` calling the API (routed above). Checkpoint stays until P01-T09 passes.
+
+### Ready for review · 2026-12-08
+P01-T09 (020e01b) addresses the four Review 1 findings routed to it; the T03 checkpoint awaits clearing. Full check → pass. Docs check → 0 errors.
