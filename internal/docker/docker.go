@@ -28,7 +28,6 @@ type Role string
 // Roles of kajo-managed objects.
 const (
 	RoleApp   Role = "app"
-	RoleBuild Role = "build"
 	RoleCaddy Role = "caddy"
 )
 

@@ -45,8 +45,8 @@ func (e *BuildError) Error() string { return "build: " + e.Err.Error() }
 func (e *BuildError) Unwrap() error { return e.Err }
 
 // Build runs `docker buildx build` on spec.Dir and returns the image ID. Each
-// output line goes to logLine. The subprocess is the build path chosen in
-// The Engine API ignores the cgroup parent, so it can't be capped.
+// output line goes to logLine. It runs the buildx CLI because the Engine
+// API ignores the cgroup parent, so an API build can't be memory-capped.
 func (c *Client) Build(ctx context.Context, spec BuildSpec, logLine func(string)) (string, error) {
 	if spec.CgroupParent == "" {
 		spec.CgroupParent = BuildSlice

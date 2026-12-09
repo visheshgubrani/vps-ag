@@ -232,6 +232,8 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. The daemon listens on the API port stored in the server row, and rejects an invalid port override. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.
 - [x] P01-T08 Measure the performance targets
   Done when: C24's three numbers are in the Log, with the command that measured each against 20 deployed copies of `examples/hello/`.
+- [ ] P01-T10 Fix review findings
+  Done when: every finding that Review 2 routes to P01-T10 is fixed, each with a test.
 
 ## Acceptance
 Auto:
@@ -295,3 +297,26 @@ Full check → pass (lint 0 issues, unit and `-race` integration tests, govulnch
 Pre-flight fixes: requirement and decision IDs removed from code comments; install split into `firewall.go`, `units.go`, `docker.go`, and the CLI's ssh session into `ssh.go`; `cmpOr` replaced by `cmp.Or`. The T08 script is now `scripts/measure-perf.sh` deploying `perf-NN` apps (the logged run used `c24-NN`); `scripts/` is outside `Touches:`.
 `P01-T07 Print install warnings once` is a follow-on fix found on a real VPS, under T07's ID. The T01–T03 `Follow-up:` trailers are done (buildx in T07, Caddy reload in T04), except the Log-heading warning.
 Manual: the builder ran the first step and a re-install under a curl loop (no failed requests) on a test VPS; not marked passed. The nginx, daemon restart, reboot and failed-health steps are not run.
+
+### Review 2 · 2026-12-10
+Phase review of BASE edd6ef540c9d..59e1f4a, in a fresh context. `make check-full` rerun → pass. Install and status/logs were read by two sub-reviewers; each finding below was checked against the code, and the first was reproduced with `docker logs` (3000 lines: `--until <line 1000> --tail 1000` returns 0 lines, without `--tail` 1000).
+- `internal/observe/logs.go` `Logs` — Docker applies `Tail` before `Until`, so each page asks for the newest 1000 lines and filters them by the cursor: paging back stops after the newest 1000 lines with an empty cursor, and a sparse `--grep` scans only those (C21) — page backwards by time windows without `Tail`; integration test with more than 1000 lines and a sparse grep → P01-T10
+- `internal/observe/logs.go` `Logs` cursor — the cursor is a bare timestamp and the next page keeps only lines strictly before it, so lines sharing the boundary time (across services, or split by the 32 KB cut) are never returned — a cursor that can't split equal timestamps; test with equal times at the cut → P01-T10
+- `internal/observe/logs.go` `Logs` cursor — a line with no parsable time gets the zero time; as the oldest line it yields a cursor that parses as "no cursor", so paging repeats the newest page — never emit or accept a zero cursor → P01-T10
+- `internal/observe/logs.go` `Follow` — the first burst is capped by lines only (no 32 KB budget across containers), and a new generation after a redeploy sends 200 lines whatever `--lines` says (C21) — apply the same line and byte budget to the backlog → P01-T10
+- `internal/cli/observe.go` `followLogs` — a stdout write error (`kajo logs -f | head`) or a decode error is reported as `api_unreachable` — return those errors as they are; keep `api_unreachable` for a stream that really ended → P01-T10
+- `internal/install/install.go` `Install` — on a re-install `prepareState` opens the store, which migrates and snapshots, while the old daemon still runs on the DB (C27: the daemon applies migrations at its start) — stop the daemon before preparing state, then start it; containers and Caddy are untouched → P01-T10
+- `internal/install/install.go` `waitDaemon` — 30 s covers the first Caddy image pull and admin-API wait on a fresh server, and a Caddy that fails to start is only logged while install reports success (C1: the Caddy container runs) — wait longer and check that `kajo-caddy` is running before reporting success → P01-T10
+- `internal/install/install.go` `storedPort` — any error reading the stored port (such as a busy DB) falls back to 7443, which `prepareState` then writes over the stored port (C6: state kept) — fall back only when the DB doesn't exist, else fail → P01-T10
+- `internal/cli/ssh.go` `sshSession` — a target starting with `-` reaches ssh as an option (`-oProxyCommand=…`) — reject a leading `-` → P01-T10
+- `internal/docker` — the build doc comment had a cut sentence; `RoleBuild`, `ContainerInfo.StartedAt` and `ConnectNetwork`'s aliases had no user; `caddy.Manager.Connect` had no caller — fixed, deleted → fixed
+- `internal/store/migrations/0002_route_port.sql` — requirement and decision IDs in a comment — removed → fixed
+- `internal/observe/status.go` `Status` — one environment's error fails status for every app → backlog
+- `internal/observe/status.go` and `internal/cli/observe.go` — `status <app>` probes every app then filters in the CLI, with unbounded probe concurrency → backlog
+- `internal/install/preflight.go` `checkPorts` — a container publishing the API port isn't named, and a missing `ss` only warns → backlog
+- `internal/install/firewall.go` — `ufw status` hides the default policy (an allow-by-default ufw reads as blocking), app profiles aren't resolved, iptables rules are read loosely; `--open-ports` is the way out → backlog
+- `internal/cli/server.go` `serverAdd` — on `api_unreachable` the new token is only in the contexts file, never shown → backlog
+- `internal/cli/server.go` — the binary is uploaded to `/tmp`, which fails under `noexec` and is left behind if ssh drops → backlog
+Intended: `scripts/measure-perf.sh` outside `Touches:` (AGENTS.md lists it); `memoryBytes`/`diskBytes` are per-OS build-tag variants; `deploy.go` at 447 lines is one flow; the second `P01-T07` commit is a fix found on a real VPS; the flagged `P256` in `tls.go` is a curve name, not an ID; the docs-check warning on task-numbered Log headings is accepted, since the plan asks for those results.
+Choices: all accepted. The 32 KB log cap counts log text, not the JSON envelope. The server row's public-IP override, which nothing writes yet, winning over the CLI's address matches DATA-MODEL.
+

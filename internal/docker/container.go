@@ -6,7 +6,6 @@ import (
 	"maps"
 	"net/netip"
 	"strconv"
-	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
@@ -107,7 +106,6 @@ type ContainerInfo struct {
 	Running   bool
 	ExitCode  int
 	OOMKilled bool
-	StartedAt time.Time
 	Networks  []string
 	// IPs maps each attached network to the container's IPv4 address on it.
 	IPs map[string]netip.Addr
@@ -127,7 +125,6 @@ func (c *Client) InspectContainer(ctx context.Context, name string) (info Contai
 	if ct.State != nil {
 		info.Running = ct.State.Running
 		info.ExitCode, info.OOMKilled = ct.State.ExitCode, ct.State.OOMKilled
-		info.StartedAt, _ = time.Parse(time.RFC3339Nano, ct.State.StartedAt)
 	}
 	if ct.NetworkSettings != nil {
 		info.IPs = map[string]netip.Addr{}

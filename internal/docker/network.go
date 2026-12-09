@@ -67,7 +67,7 @@ func (c *Client) RemoveNetwork(ctx context.Context, name string) error {
 }
 
 // ConnectNetwork attaches a container to a network unless it is attached.
-func (c *Client) ConnectNetwork(ctx context.Context, networkName, containerName string, aliases ...string) error {
+func (c *Client) ConnectNetwork(ctx context.Context, networkName, containerName string) error {
 	info, err := c.api.ContainerInspect(ctx, containerName, client.ContainerInspectOptions{})
 	if err != nil {
 		return fmt.Errorf("inspect container %s: %w", containerName, err)
@@ -78,8 +78,7 @@ func (c *Client) ConnectNetwork(ctx context.Context, networkName, containerName 
 		}
 	}
 	_, err = c.api.NetworkConnect(ctx, networkName, client.NetworkConnectOptions{
-		Container:      containerName,
-		EndpointConfig: &network.EndpointSettings{Aliases: aliases},
+		Container: containerName,
 	})
 	if err != nil {
 		return fmt.Errorf("connect %s to %s: %w", containerName, networkName, err)

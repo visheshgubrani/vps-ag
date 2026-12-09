@@ -144,11 +144,6 @@ func (m *Manager) Ensure(ctx context.Context, networks []string) error {
 	return m.waitReady(ctx)
 }
 
-// Connect attaches Caddy to one more app network.
-func (m *Manager) Connect(ctx context.Context, network string) error {
-	return m.cfg.Docker.ConnectNetwork(ctx, network, m.cfg.Name)
-}
-
 func (m *Manager) waitReady(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
