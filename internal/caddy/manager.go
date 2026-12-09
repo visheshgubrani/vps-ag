@@ -3,6 +3,7 @@ package caddy
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"fmt"
 	"io"
 	"log/slog"
@@ -39,6 +40,11 @@ type Config struct {
 	Name, Image, DataVolume, ConfigVolume string
 	Publish                               []docker.Publish
 	InternalIssuer                        bool
+	// HTTPSAddr is where the daemon reaches Caddy's HTTPS port to inspect
+	// certificates; it defaults to DefaultHTTPSAddr.
+	HTTPSAddr string
+	// Roots verifies served certificates; nil means the system roots.
+	Roots *x509.CertPool
 }
 
 // Manager owns the Caddy container and is the one routing owner: every
@@ -68,6 +74,9 @@ func New(cfg Config) *Manager {
 	}
 	if cfg.Publish == nil {
 		cfg.Publish = []docker.Publish{{HostPort: 80, ContainerPort: 80}, {HostPort: 443, ContainerPort: 443}}
+	}
+	if cfg.HTTPSAddr == "" {
+		cfg.HTTPSAddr = DefaultHTTPSAddr
 	}
 	if cfg.SocketMode == "" {
 		cfg.SocketMode = "0600"

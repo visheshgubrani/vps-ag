@@ -114,3 +114,24 @@ func TestDeployRequiresToken(t *testing.T) {
 		t.Errorf("status = %d, want 401", resp.StatusCode)
 	}
 }
+
+func TestLogsQueryErrors(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for name, q := range map[string]string{
+		"bad since":      "since=yesterday",
+		"bad lines":      "lines=0",
+		"bad grep":       "grep=%28unclosed",
+		"bad follow":     "follow=maybe",
+		"cursor+follow":  "follow=true&cursor=2026-12-09T00:00:00Z",
+		"huge grep":      "grep=" + strings.Repeat("a", 2000),
+		"non-number cap": "lines=ten",
+	} {
+		status, _, body := e.get(t, "/v1/apps/hello/envs/production/logs?"+q, e.token.Reveal())
+		var apiErr api.Error
+		_ = json.Unmarshal(body, &apiErr)
+		if status != http.StatusBadRequest || apiErr.Code != api.CodeMissingFlag {
+			t.Errorf("%s: %d %s", name, status, body)
+		}
+	}
+}

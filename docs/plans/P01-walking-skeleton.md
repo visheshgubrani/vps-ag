@@ -226,7 +226,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - a second app claiming the first app's domain → `domain_taken`;
   - `build_oom`;
   - an oversized upload, an escaping tar entry, and an unknown manifest field.
-- [ ] P01-T06 Add status and logs
+- [x] P01-T06 Add status and logs
   Done when: C20 and C21 hold, including the size caps, cursor paging, `--grep`, and `--follow` ending cleanly on interrupt.
 - [ ] P01-T07 Install over ssh and on the server
   Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. The daemon listens on the API port stored in the server row, and rejects an invalid port override. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.

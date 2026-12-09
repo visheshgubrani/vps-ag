@@ -106,3 +106,26 @@ func TestSwitchReleaseRejectsTakenDomain(t *testing.T) {
 		t.Errorf("release state = %s, want failed", got.State)
 	}
 }
+
+func TestLastOpIsTheNewestOfItsKind(t *testing.T) {
+	t.Parallel()
+	s := newStore(t)
+	first, err := s.StartOp(t.Context(), deploy("shop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishOp(t.Context(), first.ID, api.OpFailed, api.CodeBuildFailed, "boom"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := s.StartOp(t.Context(), deploy("shop"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.LastOp(t.Context(), second.EnvID, api.OpDeploy)
+	if err != nil || got.ID != second.ID || got.State != api.OpRunning {
+		t.Errorf("LastOp = %+v, %v; want the running second deploy", got, err)
+	}
+	if _, err := s.LastOp(t.Context(), "no-such-env", api.OpDeploy); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("unknown env: %v", err)
+	}
+}

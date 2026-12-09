@@ -19,6 +19,7 @@ import (
 	"github.com/visheshgubrani/kajo/internal/deploy"
 	"github.com/visheshgubrani/kajo/internal/docker"
 	"github.com/visheshgubrani/kajo/internal/install"
+	"github.com/visheshgubrani/kajo/internal/observe"
 	"github.com/visheshgubrani/kajo/internal/ops"
 	"github.com/visheshgubrani/kajo/internal/store"
 )
@@ -67,7 +68,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Store: st, Runner: runner, Docker: dk, Caddy: proxy, Logger: log,
 		WorkDir: cfg.buildsDir(), MaxUpload: cfg.MaxUploadBytes,
 	})
-	apiServer := NewServer(ServerConfig{Store: st, Runner: runner, Deploys: deploys, Logger: log, StateDir: cfg.StateDir})
+	obs := observe.New(observe.Config{Store: st, Docker: dk, Caddy: proxy, Logger: log})
+	apiServer := NewServer(ServerConfig{Store: st, Runner: runner, Deploys: deploys, Observe: obs, Logger: log, StateDir: cfg.StateDir})
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
 	if err != nil {

@@ -21,14 +21,17 @@ type healthChecker struct {
 }
 
 func newHealthChecker() *healthChecker {
-	return &healthChecker{
-		client: &http.Client{
-			Timeout:   2 * time.Second,
-			Transport: &http.Transport{DisableKeepAlives: true, Proxy: nil},
-			// A redirect is a healthy answer (2xx–3xx).
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-		interval: 500 * time.Millisecond,
+	return &healthChecker{client: NewProbeClient(2 * time.Second), interval: 500 * time.Millisecond}
+}
+
+// NewProbeClient returns the HTTP client health probes use: no proxy, no
+// keep-alives, and redirects counted as answers.
+func NewProbeClient(timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout:   timeout,
+		Transport: &http.Transport{DisableKeepAlives: true, Proxy: nil},
+		// A redirect is a healthy answer (2xx–3xx).
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
@@ -52,7 +55,7 @@ func (h *healthChecker) wait(ctx context.Context, dk *docker.Client, id, network
 			return fmt.Errorf("the container exited with code %d", info.ExitCode)
 		case err == nil:
 			if ip, ok := info.IPs[network]; ok && ip.IsValid() {
-				last = h.probe(ctx, net.JoinHostPort(ip.String(), strconv.Itoa(port)), path)
+				last = Probe(ctx, h.client, net.JoinHostPort(ip.String(), strconv.Itoa(port)), path)
 				if last == nil {
 					return nil
 				}
@@ -66,12 +69,13 @@ func (h *healthChecker) wait(ctx context.Context, dk *docker.Client, id, network
 	}
 }
 
-func (h *healthChecker) probe(ctx context.Context, addr, path string) error {
+// Probe sends one health check: GET path on addr must answer 2xx or 3xx.
+func Probe(ctx context.Context, c *http.Client, addr, path string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
 	if err != nil {
 		return err
 	}
-	resp, err := h.client.Do(req)
+	resp, err := c.Do(req)
 	if err != nil {
 		return err
 	}

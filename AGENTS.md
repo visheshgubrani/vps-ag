@@ -23,6 +23,8 @@ One owner per concern; search before adding shared code.
 - Caddy config rendering, the Caddy container and the routing lock → `internal/caddy`
 - Operations, locks, op logs and boot recovery → `internal/ops`
 - Deploy flow (upload, build, health check, release and route switch) → `internal/deploy`
+- Status rows and app logs → `internal/observe`
+- Shared integration-test harness (local Docker, test Caddy) → `internal/itest`
 - API cert and owner token creation → `internal/install`
 - Daemon HTTP server, TLS, token auth, rate limiting, SSE and wiring → `internal/daemon` (env only in `config.go`)
 - Patterns: a mutating endpoint calls `ops.Runner.Start` with a `store.NewOp`; the lock is the operation row. Every routing change goes through `caddy.Manager.Sync`, reading routes from the store inside it

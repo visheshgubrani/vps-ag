@@ -341,3 +341,16 @@ func (s *Store) Env(ctx context.Context, app, env string) (Environment, error) {
 	e.CurrentReleaseID, e.ActiveOpID = rel.String, op.String
 	return e, nil
 }
+
+// LastOp returns the environment's most recent operation of kind, or ErrNotFound.
+func (s *Store) LastOp(ctx context.Context, envID string, kind api.OpKind) (Operation, error) {
+	op, err := scanOp(s.r.QueryRowContext(ctx, `SELECT `+opColumns+`
+		WHERE o.env_id = ? AND o.kind = ? ORDER BY o.started_at DESC, o.id DESC LIMIT 1`, envID, kind))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Operation{}, ErrNotFound
+	}
+	if err != nil {
+		return Operation{}, fmt.Errorf("read last operation: %w", err)
+	}
+	return op, nil
+}
