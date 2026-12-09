@@ -19,10 +19,10 @@ import (
 const ManifestFile = "kajo.yaml"
 
 // ManifestSchema is the resolved manifest's schema version, stored with
-// every release; every newer daemon reads every older one (D011, D029).
+// every release; every newer daemon reads every older one.
 const ManifestSchema = 1
 
-// Manifest defaults (C14).
+// Manifest defaults.
 const (
 	DefaultHealthPath    = "/"
 	DefaultHealthTimeout = 60 * time.Second
@@ -47,7 +47,7 @@ type Service struct {
 	MemoryBytes int64    `json:"memory_bytes"`
 	Domains     []string `json:"domains,omitempty"`
 	// Hosts are the routes the daemon resolved at deploy time: the domains,
-	// or the default sslip.io host when there are none (C15).
+	// or the default sslip.io host when there are none.
 	Hosts []Host `json:"hosts,omitempty"`
 }
 

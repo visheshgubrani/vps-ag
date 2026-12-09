@@ -16,7 +16,7 @@ import (
 	"github.com/visheshgubrani/kajo/internal/docker"
 )
 
-// Image is the Caddy image each kajo release pins (D015).
+// Image is the Caddy image each kajo release pins.
 const Image = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
 
 // Defaults for the production Caddy container.
@@ -24,7 +24,7 @@ const (
 	ContainerName = "kajo-caddy"
 	SocketName    = "admin.sock"
 	socketMount   = "/run/kajo-admin"
-	oomScoreAdj   = -500 // protected, so the kernel kills an app first (C19)
+	oomScoreAdj   = -500 // protected, so the kernel kills an app first
 )
 
 // Config describes the Caddy container and its admin socket.
@@ -32,7 +32,7 @@ type Config struct {
 	Docker *docker.Client
 	Logger *slog.Logger
 	// SocketDir is the host directory bind-mounted into Caddy; the admin
-	// socket is created inside it (C25).
+	// socket is created inside it.
 	SocketDir string
 	// SocketMode is the admin socket's file mode, such as "0600".
 	SocketMode string
@@ -48,7 +48,7 @@ type Config struct {
 }
 
 // Manager owns the Caddy container and is the one routing owner: every
-// config load goes through Sync, which holds the routing lock (D017).
+// config load goes through Sync, which holds the routing lock.
 type Manager struct {
 	cfg    Config
 	client *http.Client
@@ -97,7 +97,7 @@ func (m *Manager) adminListen() string {
 
 // Ensure starts the Caddy container if it isn't running, attaches it to
 // each network, and waits for the admin API. It never restarts a running
-// Caddy, so traffic keeps flowing across daemon restarts (C23).
+// Caddy, so traffic keeps flowing across daemon restarts.
 func (m *Manager) Ensure(ctx context.Context, networks []string) error {
 	m.ensureMu.Lock()
 	defer m.ensureMu.Unlock()

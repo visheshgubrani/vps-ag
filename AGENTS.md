@@ -10,7 +10,7 @@ Stack: Go (one static binary for CLI, MCP server and daemon), Docker Engine API,
 - Test one file: `go test ./<package>/ -run <TestName>`
 - Fast check: `make check` (read-only, offline; first run installs the pinned golangci-lint into `.bin/`)
 - Full check: `make check-full` (adds tidy, `make test-integration` on Linux Docker, govulncheck, `make dist`)
-- Measure C24 on a server: `scripts/measure-c24.sh <context> <ssh-target>` (deploys 20 apps)
+- Measure performance on a server: `scripts/measure-perf.sh <context> <ssh-target>` (deploys 20 apps)
 - Docs check: `python3 /home/akira/.claude/skills/clean-dev/scripts/check_docs.py .`
 - Phase diff: `python3 /home/akira/.claude/skills/clean-dev/scripts/phase_diff.py <phase>`
 
@@ -26,7 +26,7 @@ One owner per concern; search before adding shared code.
 - Deploy flow (upload, build, health check, release and route switch) → `internal/deploy`
 - Status rows and app logs → `internal/observe`
 - Shared integration-test harness (local Docker, test Caddy) → `internal/itest`
-- Server install (preflight, Docker, binary, units, state, API cert, owner tokens) → `internal/install`; the ssh bootstrap → `internal/cli/server.go`
+- Server install (preflight, Docker, binary, units, state, API cert, owner tokens) → `internal/install`; the ssh bootstrap → `internal/cli/server.go` and `ssh.go`
 - Daemon HTTP server, TLS, token auth, rate limiting, SSE and wiring → `internal/daemon` (env only in `config.go`)
 - Patterns: a mutating endpoint calls `ops.Runner.Start` with a `store.NewOp`; the lock is the operation row. Every routing change goes through `caddy.Manager.Sync`, reading routes from the store inside it
 

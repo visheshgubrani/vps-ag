@@ -16,7 +16,7 @@ type Networks interface {
 	EnsureNetwork(ctx context.Context, spec docker.NetworkSpec) error
 }
 
-// RestoreRouting rebuilds routing from state on boot (C23, D023): every
+// RestoreRouting rebuilds routing from state on boot: every
 // environment's network exists, Caddy runs and joins each one, and Caddy
 // serves exactly the routes in the database. A running Caddy keeps serving
 // its last config until the new one loads.
@@ -56,7 +56,7 @@ func NetworkSpec(e store.Environment) (docker.NetworkSpec, error) {
 }
 
 // ServingRoutes maps the database's serving routes to Caddy upstreams, each
-// dialing its runtime generation's per-service alias (D015).
+// dialing its runtime generation's per-service alias.
 func ServingRoutes(ctx context.Context, st *store.Store) ([]caddy.Route, error) {
 	rows, err := st.ServingRoutes(ctx)
 	if err != nil {

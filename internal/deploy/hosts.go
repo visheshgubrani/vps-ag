@@ -23,7 +23,7 @@ func publicIPv4(s string) (netip.Addr, bool) {
 }
 
 // resolveHosts fills each service's Hosts: its domains, or the default
-// sslip.io name built from the server's public IPv4 (C15).
+// sslip.io name built from the server's public IPv4.
 func resolveHosts(m *api.Manifest, publicIP string) error {
 	for _, name := range m.ServiceNames() {
 		svc := m.Services[name]

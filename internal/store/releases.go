@@ -13,7 +13,7 @@ import (
 	"github.com/visheshgubrani/kajo/internal/api"
 )
 
-// NewRelease is a release to record once its images exist (D025).
+// NewRelease is a release to record once its images exist.
 type NewRelease struct {
 	EnvID        string
 	OpID         string
@@ -169,7 +169,7 @@ func hostTaken(ctx context.Context, q rowsQuerier, app, env string, hosts []stri
 	return o, nil
 }
 
-// SwitchRelease makes a release current in one transaction (D025): the
+// SwitchRelease makes a release current in one transaction: the
 // release becomes healthy, the operation becomes the runtime generation,
 // and the environment's routes are replaced. A host another environment
 // holds returns *DomainTakenError and changes nothing.

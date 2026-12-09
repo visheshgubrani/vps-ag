@@ -44,7 +44,7 @@ func (l *limitReader) Read(p []byte) (int, error) {
 const expandFactor = 4
 
 // extract unpacks a gzipped tar into dir. Every write goes through an
-// os.Root, and entries that escape the build context are rejected (C17).
+// os.Root, and entries that escape the build context are rejected.
 func extract(src io.Reader, dir string, limit int64) error {
 	gz, err := gzip.NewReader(&limitReader{r: src, n: limit})
 	if err != nil {

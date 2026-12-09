@@ -43,9 +43,9 @@ type Options struct {
 	Port int
 	// Pool is kajo's address pool for app networks.
 	Pool netip.Prefix
-	// Swap is the size of a swap file to create; 0 creates none (C4).
+	// Swap is the size of a swap file to create; 0 creates none.
 	Swap int64
-	// OpenPorts adds firewall allow rules instead of failing (C3).
+	// OpenPorts adds firewall allow rules instead of failing.
 	OpenPorts bool
 	// PublicHost goes into the connection string; empty detects it.
 	PublicHost string
@@ -104,8 +104,8 @@ type Result struct {
 	Warnings   []string
 }
 
-// Install turns the machine into a kajo server, or upgrades one in place
-// (C2, C4–C6). Preflight runs first; if it finds anything, nothing changes.
+// Install turns the machine into a kajo server, or upgrades one in place.
+// Preflight runs first; if it finds anything, nothing changes.
 func Install(ctx context.Context, opt Options) (Result, error) {
 	opt = opt.withDefaults()
 	opt.Progress("checking the server")
@@ -165,7 +165,7 @@ func Install(ctx context.Context, opt Options) (Result, error) {
 	res.ServerID, res.ServerName = srv.ID, srv.Name
 
 	// A restart replaces only the daemon: app containers and Caddy belong
-	// to Docker and keep serving (C6, C23).
+	// to Docker and keep serving.
 	opt.Progress("starting the kajo daemon")
 	if _, err := h.Run(ctx, "systemctl", "enable", unitName); err != nil {
 		return res, err
@@ -228,50 +228,9 @@ func openPorts(ctx context.Context, opt Options, rep Report) ([]string, error) {
 	return []string{"the " + rep.Firewall + " allow rules were added to the running firewall; save them in your firewall config so they survive a reboot"}, nil
 }
 
-// installDocker adds Docker from Docker's official apt repository; it runs
-// only when Docker is missing (C5).
-func installDocker(ctx context.Context, opt Options, rep Report) error {
-	opt.Progress("installing Docker from download.docker.com")
-	h := opt.Host
-	apt := func(args ...string) error {
-		_, err := h.Run(ctx, "env", append([]string{"DEBIAN_FRONTEND=noninteractive", "apt-get"}, args...)...)
-		return err
-	}
-	if err := apt("update"); err != nil {
-		return err
-	}
-	if err := apt("install", "-y", "ca-certificates", "curl"); err != nil {
-		return err
-	}
-	keyrings := opt.path("etc/apt/keyrings")
-	if err := os.MkdirAll(keyrings, 0o755); err != nil { //nolint:gosec // apt reads keyrings as _apt
-		return err
-	}
-	key := filepath.Join(keyrings, "docker.asc")
-	repo := "https://download.docker.com/linux/" + rep.OSID
-	if _, err := h.Run(ctx, "curl", "-fsSL", repo+"/gpg", "-o", key); err != nil {
-		return err
-	}
-	if err := os.Chmod(key, 0o644); err != nil { //nolint:gosec // apt reads it as _apt
-		return err
-	}
-	line := fmt.Sprintf("deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] %s %s stable\n", rep.Arch, repo, rep.Codename)
-	if err := writeFile(opt.path("etc/apt/sources.list.d/docker.list"), []byte(line), 0o644); err != nil {
-		return err
-	}
-	if err := apt("update"); err != nil {
-		return err
-	}
-	if err := apt("install", "-y", "docker-ce", "docker-ce-cli", "containerd.io", "docker-buildx-plugin"); err != nil {
-		return err
-	}
-	_, err := h.Run(ctx, "systemctl", "enable", "--now", "docker.service")
-	return err
-}
-
 // installBinary copies src beside dst and renames it over dst. Linux
 // refuses to write a running binary (ETXTBSY), but a rename replaces the
-// file while the old process keeps its copy (C6).
+// file while the old process keeps its copy.
 func installBinary(src, dst string) error {
 	if a, err := os.Stat(src); err == nil {
 		if b, err := os.Stat(dst); err == nil && os.SameFile(a, b) {
@@ -308,58 +267,8 @@ func installBinary(src, dst string) error {
 	return nil
 }
 
-func writeUnits(opt Options, memory int64) error {
-	files := map[string]string{
-		unitPath:    daemonUnit,
-		slicePath:   fmt.Sprintf(buildSlice, memory/2),
-		tmpfilesCfg: tmpfiles,
-	}
-	for p, content := range files {
-		if err := writeFile(opt.path(p), []byte(content), 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// daemonUnit starts the daemon after Docker. OOMScoreAdjust protects it, so
-// the kernel kills an app first (C19). Stopping it never stops containers:
-// they belong to Docker.
-const daemonUnit = `[Unit]
-Description=kajo daemon
-After=network-online.target docker.service
-Wants=network-online.target
-Requires=docker.service
-
-[Service]
-ExecStart=/usr/local/bin/kajo daemon
-Restart=always
-RestartSec=2
-OOMScoreAdjust=-900
-TimeoutStopSec=30
-
-[Install]
-WantedBy=multi-user.target
-`
-
-// buildSlice caps the memory of image builds at half the RAM (C19).
-const buildSlice = `[Unit]
-Description=kajo image builds
-
-[Slice]
-MemoryAccounting=yes
-MemoryMax=%d
-MemorySwapMax=0
-`
-
-// tmpfiles creates Caddy's admin socket directory at boot, before Docker
-// restarts Caddy with --resume (C25).
-const tmpfiles = `d /run/kajo 0700 root root -
-d /run/kajo/caddy 0700 root root -
-`
-
 // prepareState creates or opens the state DB, the server row, the API cert
-// and a new owner token. Existing state, tokens and the cert are kept (C6).
+// and a new owner token. Existing state, tokens and the cert are kept.
 func prepareState(ctx context.Context, opt Options) (api.Connection, store.Server, error) {
 	dir := opt.path(stateDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {

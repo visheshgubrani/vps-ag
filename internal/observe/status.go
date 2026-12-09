@@ -1,5 +1,5 @@
 // Package observe owns what users see of running apps: status rows and
-// container logs (C20, C21).
+// container logs.
 package observe
 
 import (
@@ -21,7 +21,7 @@ import (
 	"github.com/visheshgubrani/kajo/internal/store"
 )
 
-// probeTimeout bounds each live health probe, so status stays under 1 s (C24).
+// probeTimeout bounds each live health probe, so status stays under 1 s.
 const probeTimeout = 800 * time.Millisecond
 
 // Config holds the observer's dependencies.

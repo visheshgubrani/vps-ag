@@ -14,11 +14,11 @@ import (
 // DefaultHTTPSAddr is where the daemon reaches Caddy's HTTPS listener.
 const DefaultHTTPSAddr = "127.0.0.1:443"
 
-// certTimeout bounds one certificate check, so status stays fast (C24).
+// certTimeout bounds one certificate check, so status stays fast.
 const certTimeout = 800 * time.Millisecond
 
 // Certificate reports the certificate Caddy serves for host, by doing a TLS
-// handshake with it, so status shows what visitors get (C15, C20).
+// handshake with it, so status shows what visitors get.
 func (m *Manager) Certificate(ctx context.Context, host string) api.CertStatus {
 	ctx, cancel := context.WithTimeout(ctx, certTimeout)
 	defer cancel()

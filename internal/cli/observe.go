@@ -19,7 +19,7 @@ import (
 	"github.com/visheshgubrani/kajo/internal/api"
 )
 
-// timeLayout is RFC 3339 in UTC with milliseconds (C22).
+// timeLayout is RFC 3339 in UTC with milliseconds.
 const timeLayout = "2006-01-02T15:04:05.000Z07:00"
 
 func (a *app) client() (*apiClient, error) {

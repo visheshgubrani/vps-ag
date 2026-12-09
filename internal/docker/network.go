@@ -11,11 +11,11 @@ import (
 	"github.com/moby/moby/client"
 )
 
-// NetworkName is the Docker network of one app environment (C18).
+// NetworkName is the Docker network of one app environment.
 func NetworkName(app, env string) string { return "kajo-" + app + "-" + env }
 
 // UpstreamAlias is the network alias Caddy dials for one service of one
-// runtime generation (D015): unique on the server because it carries the
+// runtime generation: unique on the server because it carries the
 // operation ID, and at most 63 characters for services of up to 40.
 func UpstreamAlias(opID, service string) string {
 	hex := strings.ReplaceAll(opID, "-", "")
@@ -32,7 +32,7 @@ type NetworkSpec struct {
 	Labels map[string]string
 }
 
-// EnsureNetwork creates a bridge network with an explicit subnet (D021)
+// EnsureNetwork creates a bridge network with an explicit subnet
 // unless one with the name exists.
 func (c *Client) EnsureNetwork(ctx context.Context, spec NetworkSpec) error {
 	if _, err := c.api.NetworkInspect(ctx, spec.Name, client.NetworkInspectOptions{}); err == nil {

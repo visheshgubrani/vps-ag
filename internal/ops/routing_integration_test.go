@@ -134,7 +134,7 @@ func (r *routing) serve(app, host, body string) store.Operation {
 		Cmd:     []string{"caddy", "respond", "--listen", ":8080", "--body", body},
 		Labels:  map[string]string{docker.LabelRole: string(docker.RoleApp), docker.LabelOp: op.ID},
 		Network: spec.Name,
-		// The short alias is for traffic inside the app only (C18).
+		// The short alias is for traffic inside the app only.
 		Aliases:     []string{docker.UpstreamAlias(op.ID, "web"), "web"},
 		MemoryBytes: 64 << 20,
 	})
@@ -312,7 +312,7 @@ func TestCaddyJoinsHundredAppNetworks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Caddy is protected from the OOM killer, so an app dies first (C19).
+	// Caddy is protected from the OOM killer, so an app dies first.
 	if hc := raw.Container.HostConfig; hc.OomScoreAdj != -500 || hc.RestartPolicy.Name != container.RestartPolicyUnlessStopped {
 		t.Errorf("caddy oom_score_adj = %d, restart = %q", hc.OomScoreAdj, hc.RestartPolicy.Name)
 	}
@@ -359,7 +359,7 @@ func TestRoutingIsolatesApps(t *testing.T) {
 	}
 
 	// Caddy restarts on its own, with the daemon not running: it resumes
-	// its last config (C25).
+	// its last config.
 	if _, err := r.mc.ContainerRestart(t.Context(), r.caddy, client.ContainerRestartOptions{}); err != nil {
 		t.Fatal(err)
 	}

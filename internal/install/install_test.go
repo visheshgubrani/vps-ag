@@ -188,7 +188,7 @@ func TestOpenPortsAddsRules(t *testing.T) {
 }
 
 // TestReinstallWhileRunning replaces the binary of a running process and
-// keeps the state, tokens and certificate (C6).
+// keeps the state, tokens and certificate.
 func TestReinstallWhileRunning(t *testing.T) {
 	t.Parallel()
 	f := loadFixture(t, "testdata/preflight/fresh-ubuntu.txt")

@@ -1,6 +1,5 @@
 // Package caddy renders kajo's Caddy config and owns the Caddy container,
-// which the daemon configures only through the admin API on a unix socket
-// (D005, D015).
+// which the daemon configures only through the admin API on a unix socket.
 package caddy
 
 import (

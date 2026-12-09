@@ -86,7 +86,7 @@ const (
 	EventEnd = "end"
 )
 
-// ReleaseState is a release's lifecycle state (D025).
+// ReleaseState is a release's lifecycle state.
 type ReleaseState string
 
 // Release states. Only the deploy that created a release changes its state.
@@ -107,7 +107,7 @@ type DeployAccepted struct {
 	OpID string `json:"op_id"`
 }
 
-// AppsStatus is the body of GET /v1/apps (C20).
+// AppsStatus is the body of GET /v1/apps.
 type AppsStatus struct {
 	Apps []AppStatus `json:"apps"`
 }
@@ -183,7 +183,7 @@ type CertStatus struct {
 	Detail    string    `json:"detail,omitzero"`
 }
 
-// Log limits per call (C21).
+// Log limits per call.
 const (
 	MaxLogLines = 200
 	MaxLogBytes = 32 << 10

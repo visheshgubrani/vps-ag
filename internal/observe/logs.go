@@ -14,7 +14,7 @@ import (
 	"github.com/visheshgubrani/kajo/internal/store"
 )
 
-// LogsRequest selects an app environment's container log lines (C21).
+// LogsRequest selects an app environment's container log lines.
 type LogsRequest struct {
 	App, Env string
 	Service  string // empty means every service

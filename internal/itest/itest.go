@@ -8,6 +8,7 @@ package itest
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/tls"
@@ -149,20 +150,13 @@ func (e *Env) App(name string, files map[string]string) string {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	files["kajo.yaml"] = cmpOr(files["kajo.yaml"], strings.Replace(string(m), "app: hello", "app: "+name, 1))
+	files["kajo.yaml"] = cmp.Or(files["kajo.yaml"], strings.Replace(string(m), "app: hello", "app: "+name, 1))
 	for p, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, p), []byte(body), 0o600); err != nil {
 			e.t.Fatal(err)
 		}
 	}
 	return dir
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func tarDir(t *testing.T, dir string) *bytes.Buffer {

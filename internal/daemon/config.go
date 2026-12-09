@@ -16,9 +16,9 @@ type Config struct {
 	Port       int
 	DockerHost string
 	// CaddySocketDir holds Caddy's admin socket; systemd-tmpfiles creates
-	// it at boot as root 0700 (C25).
+	// it at boot as root 0700.
 	CaddySocketDir string
-	// MaxUploadBytes caps a deploy's upload (C17).
+	// MaxUploadBytes caps a deploy's upload.
 	MaxUploadBytes int64
 	// LogOutput receives the daemon's JSON log.
 	LogOutput io.Writer

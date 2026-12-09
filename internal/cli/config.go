@@ -17,7 +17,7 @@ type Env struct {
 	Connect string
 	// ConfigDir is the kajo config directory (~/.config/kajo).
 	ConfigDir string
-	// SSH is the ssh program `server add` runs (C1).
+	// SSH is the ssh program `server add` runs.
 	SSH string
 	// Executable is this binary, which `server add` uploads and
 	// `server install` installs.

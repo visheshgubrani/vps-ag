@@ -116,7 +116,7 @@ type Error struct {
 	Hint    string   `json:"hint,omitzero"`
 	Next    []string `json:"next,omitempty"`
 	// Findings lists every problem when one check finds several, such as
-	// preflight (C3); Code is the first finding's.
+	// preflight; Code is the first finding's.
 	Findings []Finding `json:"findings,omitempty"`
 }
 

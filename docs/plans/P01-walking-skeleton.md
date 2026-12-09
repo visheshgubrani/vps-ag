@@ -289,3 +289,9 @@ Measured by `scripts/measure-c24.sh <context> <ssh-target>` against an Ubuntu 24
 - `logs`, non-follow, slowest of 5: 645 ms (target < 1 s). Server-side 7–10 ms. `hello` writes no log lines, so these pages are empty.
 - Deploy overhead, worst of 20: 1.2 s (target < 30 s). Totals were 1.4–1.9 s, with cached builds taking 0.5–0.8 s.
 - Daemon RSS after 60 s idle: 24 MB (target < 50 MB).
+
+### Ready for review · 2026-12-10
+Full check → pass (lint 0 issues, unit and `-race` integration tests, govulncheck clean, dist). Docs check → 0 errors; 4 warnings about task-numbered Log headings, which the T01/T04/T08 results need. Phase diff → `internal/deploy/deploy.go` at 447 lines is one flow, kept; `memoryBytes`/`diskBytes` are per-OS build-tag variants.
+Pre-flight fixes: requirement and decision IDs removed from code comments; install split into `firewall.go`, `units.go`, `docker.go`, and the CLI's ssh session into `ssh.go`; `cmpOr` replaced by `cmp.Or`. The T08 script is now `scripts/measure-perf.sh` deploying `perf-NN` apps (the logged run used `c24-NN`); `scripts/` is outside `Touches:`.
+`P01-T07 Print install warnings once` is a follow-on fix found on a real VPS, under T07's ID. The T01–T03 `Follow-up:` trailers are done (buildx in T07, Caddy reload in T04), except the Log-heading warning.
+Manual: the builder ran the first step and a re-install under a curl loop (no failed requests) on a test VPS; not marked passed. The nginx, daemon restart, reboot and failed-health steps are not run.

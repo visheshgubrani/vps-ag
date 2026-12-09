@@ -23,7 +23,7 @@ import (
 )
 
 // sourceFiles lists the files `kajo deploy` uploads from dir, slash-separated
-// and sorted (C12): what git would track (every file, outside a git
+// and sorted: what git would track (every file, outside a git
 // checkout), minus each service context's .dockerignore matches. kajo.yaml
 // and each service's Dockerfile are always sent.
 func sourceFiles(ctx context.Context, dir string, m api.Manifest) ([]string, error) {

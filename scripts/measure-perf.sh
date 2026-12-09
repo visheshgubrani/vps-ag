@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Measures P01's C24 targets against a kajo server:
-#   - `kajo status` and non-follow `kajo logs` with 20 apps: under 1 s;
+# Measures kajo's performance targets against a server with 20 apps:
+#   - `kajo status` and non-follow `kajo logs`: under 1 s;
 #   - deploy overhead (wall time minus the build step): under 30 s;
 #   - the daemon's idle RSS: under 50 MB.
-# It deploys 20 copies of examples/hello as c24-01 … c24-20 (re-running it
-# redeploys them), then measures. kajo has no app removal yet.
+# It deploys 20 copies of examples/hello as perf-01 … perf-20 (re-running
+# it redeploys them), then measures. kajo has no app removal yet.
 #
-# Usage: scripts/measure-c24.sh <context> <ssh-target> [kajo-binary]
+# Usage: scripts/measure-perf.sh <context> <ssh-target> [kajo-binary]
 # ssh must reach the target as root without a password prompt.
 set -euo pipefail
 
-ctx=${1:?usage: measure-c24.sh <context> <ssh-target> [kajo-binary]}
-target=${2:?usage: measure-c24.sh <context> <ssh-target> [kajo-binary]}
+ctx=${1:?usage: measure-perf.sh <context> <ssh-target> [kajo-binary]}
+target=${2:?usage: measure-perf.sh <context> <ssh-target> [kajo-binary]}
 kajo=${3:-kajo}
 apps=20
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -26,7 +26,7 @@ ms() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%d", (b - a) * 1000 }'; }
 # Deploy each copy, stamping every output line to time the build step.
 worst_overhead=0
 for i in $(seq -w 1 "$apps"); do
-	app=c24-$i
+	app=perf-$i
 	dir=$work/$app
 	cp -r "$repo/examples/hello" "$dir"
 	sed -i "s/^app: hello$/app: $app/" "$dir/kajo.yaml"
@@ -53,7 +53,7 @@ slowest() {
 	echo "$worst"
 }
 status_ms=$(slowest "$kajo" status --json)
-logs_ms=$(slowest "$kajo" logs c24-01 --json)
+logs_ms=$(slowest "$kajo" logs perf-01 --json)
 
 # Idle: no requests to the daemon for 60 s.
 sleep 60

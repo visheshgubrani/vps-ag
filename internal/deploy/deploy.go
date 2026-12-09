@@ -1,6 +1,6 @@
 // Package deploy owns the deploy flow: accepting an upload, building it,
 // starting and health-checking the new containers, switching routes, and
-// removing the previous containers (C12–C17, C26).
+// removing the previous containers.
 package deploy
 
 import (
@@ -24,13 +24,13 @@ import (
 	"github.com/visheshgubrani/kajo/internal/store"
 )
 
-// DefaultMaxUpload is the upload limit unless configured (C17).
+// DefaultMaxUpload is the upload limit unless configured.
 const DefaultMaxUpload = 500 << 20
 
-// Environment is the only environment P01 deploys to.
+// Environment is the only environment deploys support so far.
 const Environment = "production"
 
-// tailLines is how many build or container log lines a failure reports (C13).
+// tailLines is how many build or container log lines a failure reports.
 const tailLines = 50
 
 // stopGrace lets a previous container finish in-flight requests.
@@ -361,7 +361,7 @@ func (d *run) checkService(ctx context.Context, op *ops.Op, name string) error {
 }
 
 // switchRoutes switches the release, its runtime generation and its routes
-// in one transaction, then loads Caddy, all under the routing lock (D017).
+// in one transaction, then loads Caddy, all under the routing lock.
 func (d *run) switchRoutes(ctx context.Context, op *ops.Op) error {
 	var routes []store.Route
 	for _, name := range d.m.ServiceNames() {
@@ -387,12 +387,12 @@ func (d *run) switchRoutes(ctx context.Context, op *ops.Op) error {
 		d.failRelease(ctx)
 	}
 	// After a committed switch whose Caddy load failed, the database holds
-	// the new routes; the next boot loads them (D023).
+	// the new routes; the next boot loads them.
 	return err
 }
 
 // removeNew removes the containers this deploy started, before the failure
-// is recorded (C13). The runner's cleanup after a failed operation is the
+// is recorded. The runner's cleanup after a failed operation is the
 // backstop for anything left.
 func (d *run) removeNew(ctx context.Context, op *ops.Op) {
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)

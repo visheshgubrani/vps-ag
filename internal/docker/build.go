@@ -19,7 +19,7 @@ import (
 )
 
 // BuildSlice is the systemd slice builds run under; its MemoryMax is the
-// build memory cap (C19). Install creates it.
+// build memory cap. Install creates it.
 const BuildSlice = "kajo-build.slice"
 
 // BuildSpec describes one image build from a directory on this host.
@@ -46,7 +46,7 @@ func (e *BuildError) Unwrap() error { return e.Err }
 
 // Build runs `docker buildx build` on spec.Dir and returns the image ID. Each
 // output line goes to logLine. The subprocess is the build path chosen in
-// P01-T01: the Engine API ignores the cgroup parent, so it can't be capped.
+// The Engine API ignores the cgroup parent, so it can't be capped.
 func (c *Client) Build(ctx context.Context, spec BuildSpec, logLine func(string)) (string, error) {
 	if spec.CgroupParent == "" {
 		spec.CgroupParent = BuildSlice
