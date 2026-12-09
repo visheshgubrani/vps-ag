@@ -320,3 +320,5 @@ Phase review of BASE edd6ef540c9d..59e1f4a, in a fresh context. `make check-full
 Intended: `scripts/measure-perf.sh` outside `Touches:` (AGENTS.md lists it); `memoryBytes`/`diskBytes` are per-OS build-tag variants; `deploy.go` at 447 lines is one flow; the second `P01-T07` commit is a fix found on a real VPS; the flagged `P256` in `tls.go` is a curve name, not an ID; the docs-check warning on task-numbered Log headings is accepted, since the plan asks for those results.
 Choices: all accepted. The 32 KB log cap counts log text, not the JSON envelope. The server row's public-IP override, which nothing writes yet, winning over the CLI's address matches DATA-MODEL.
 
+### Ready for review · 2026-12-10
+P01-T10 (db436bf) addresses the nine Review 2 findings routed to it, each with a test. Full check → pass. Docs check → 0 errors. The new 2601-line paging integration test fails on the old code (1000 lines). A re-install on a test VPS under a request loop stopped the daemon before touching state and dropped no requests.
