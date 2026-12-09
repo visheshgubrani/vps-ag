@@ -286,9 +286,7 @@ func (a *app) serverAdd(ctx context.Context, sshTarget, binary, ctxName string, 
 		return err
 	}
 	return a.out.result(result, func(w io.Writer) {
-		for _, warn := range result.Warnings {
-			_, _ = fmt.Fprintf(w, "warning: %s\n", warn)
-		}
+		// Warnings were already streamed with the remote install's progress.
 		verb := "Installed"
 		if result.Reinstall {
 			verb = "Upgraded"
