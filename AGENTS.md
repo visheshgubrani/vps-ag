@@ -25,7 +25,7 @@ One owner per concern; search before adding shared code.
 - Deploy flow (upload, build, health check, release and route switch) → `internal/deploy`
 - Status rows and app logs → `internal/observe`
 - Shared integration-test harness (local Docker, test Caddy) → `internal/itest`
-- API cert and owner token creation → `internal/install`
+- Server install (preflight, Docker, binary, units, state, API cert, owner tokens) → `internal/install`; the ssh bootstrap → `internal/cli/server.go`
 - Daemon HTTP server, TLS, token auth, rate limiting, SSE and wiring → `internal/daemon` (env only in `config.go`)
 - Patterns: a mutating endpoint calls `ops.Runner.Start` with a `store.NewOp`; the lock is the operation row. Every routing change goes through `caddy.Manager.Sync`, reading routes from the store inside it
 

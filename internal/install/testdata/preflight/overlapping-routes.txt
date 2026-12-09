@@ -1,0 +1,29 @@
+# A WireGuard peer inside the pool and a VPN route covering all of 10/8.
+-- file:etc/os-release --
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.1 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+UBUNTU_CODENAME=noble
+-- file:proc/meminfo --
+MemTotal:        4005036 kB
+MemFree:         2311224 kB
+MemAvailable:    3469180 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+-- run:uname -m --
+aarch64
+-- run:ss -Hltnp --
+-- run:ip -4 route show --
+default via 172.31.1.1 dev eth0 proto dhcp src 198.51.100.20 metric 100
+10.0.0.0/8 dev tun0 scope link
+10.213.5.0/24 dev wg0 scope link
+10.214.0.0/16 dev wg1 scope link
+-- run:iptables -S INPUT --
+-P INPUT ACCEPT
+-- want --
+subnet_conflict: host route 10.0.0.0/8 via tun0 overlaps
+subnet_conflict: host route 10.213.5.0/24 via wg0 overlaps

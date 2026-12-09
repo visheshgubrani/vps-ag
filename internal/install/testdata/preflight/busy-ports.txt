@@ -1,0 +1,42 @@
+# nginx on the host holds 80; a container publishes 443 through docker-proxy.
+-- file:etc/os-release --
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.1 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+UBUNTU_CODENAME=noble
+-- file:proc/meminfo --
+MemTotal:        4005036 kB
+MemFree:         2311224 kB
+MemAvailable:    3469180 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+-- run:uname -m --
+x86_64
+-- run:docker version --format {{.Server.Version}} --
+27.3.1
+-- run:docker buildx version --
+github.com/docker/buildx v0.17.1 257815a
+-- run:docker ps -q --
+3f1c2a9b8d7e
+-- run:ss -Hltnp --
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=812,fd=6),("nginx",pid=811,fd=6))
+LISTEN 0      4096         0.0.0.0:443       0.0.0.0:*    users:(("docker-proxy",pid=1290,fd=7))
+LISTEN 0      511             [::]:80           [::]:*    users:(("nginx",pid=812,fd=7),("nginx",pid=811,fd=7))
+LISTEN 0      4096         0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=771,fd=3))
+-- run:docker ps --filter publish=80 --format {{.Names}} --
+-- run:docker ps --filter publish=443 --format {{.Names}} --
+web-proxy
+-- run:ip -4 route show --
+default via 172.31.1.1 dev eth0 proto dhcp src 198.51.100.20 metric 100
+172.31.1.1 dev eth0 proto dhcp scope link src 198.51.100.20 metric 100
+-- run:docker network ls -q --filter label=dev.kajo.managed=true --
+-- run:iptables -S INPUT --
+-P INPUT ACCEPT
+-- want --
+ports_busy: port 80 is in use by nginx (pid 812), nginx (pid 811)
+ports_busy: port 443 is in use by container web-proxy
+warn: 1 containers are already running

@@ -1,0 +1,29 @@
+# Debian 11 on 32-bit ARM with Docker 20.10: every finding at once.
+-- file:etc/os-release --
+PRETTY_NAME="Debian GNU/Linux 11 (bullseye)"
+VERSION_ID="11"
+VERSION_CODENAME=bullseye
+ID=debian
+-- file:proc/meminfo --
+MemTotal:        1013548 kB
+SwapTotal:             0 kB
+-- run:uname -m --
+armv7l
+-- run:docker version --format {{.Server.Version}} --
+20.10.24+dfsg1
+-- fail:docker buildx version --
+docker: 'buildx' is not a docker command.
+-- run:docker ps -q --
+-- run:ss -Hltnp --
+-- run:docker ps --filter publish=80 --format {{.Names}} --
+-- run:docker ps --filter publish=443 --format {{.Names}} --
+-- run:ip -4 route show --
+default via 172.31.1.1 dev eth0 proto dhcp src 198.51.100.20 metric 100
+172.31.1.1 dev eth0 proto dhcp scope link src 198.51.100.20 metric 100
+-- run:docker network ls -q --filter label=dev.kajo.managed=true --
+-- want --
+unsupported_os: Debian GNU/Linux 11 (bullseye) is not supported
+unsupported_os: architecture armv7l is not supported
+docker_too_old: Docker 20.10.24+dfsg1 is older than 25
+docker_unavailable: no buildx plugin
+warn: 989 MB of RAM and no swap

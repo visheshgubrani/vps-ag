@@ -14,6 +14,11 @@ Each fact has one home (D023):
   - `keys/` (D018, from P03);
   - `snapshots/` (D029);
   - `builds/`, holding each running deploy's unpacked upload; it is deleted when the deploy ends and emptied at daemon start.
+- **Host files `kajo server install` writes** (rewritten only when their content changes; a re-install keeps the state above):
+  - `/usr/local/bin/kajo`, written beside it and renamed over it;
+  - `/etc/systemd/system/kajo.service` and `kajo-build.slice` (build memory cap: half the RAM);
+  - `/etc/tmpfiles.d/kajo.conf`, creating `/run/kajo/caddy` at boot;
+  - with `--swap`, `/swapfile` and its `/etc/fstab` line; when Docker was missing, Docker's apt key and source list.
 
 ## Unit of state
 The **environment** is the unit of state. Its network, lock, placement on a server, current release, runtime generation, routes, secrets and resources all hang off it (D004, D017).
@@ -25,7 +30,7 @@ Daemon SQLite, one database per server:
 
 | Entity | Identity | Holds | Phase |
 | --- | --- | --- | --- |
-| server | single row; `id` v4; `name` (defaults to the hostname) | public-IP override, network pool, API port. `GET /v1/server` returns the ID and name | P01 |
+| server | single row; `id` v4; `name` (defaults to the hostname) | public-IP override, network pool, API port (written by install, read by the daemon at start). `GET /v1/server` returns the ID and name | P01 |
 | token | `id` v4; `hash` unique | Holds: name, kind, **scopes** (what the token may do), role (the preset it was made from), selector (app and env names, or `*`), expiry, `revoked_at`, `last_used_at` (written at most once a minute). Tokens are revoked, never deleted | P01 (owner row only); P05 uses roles and selectors |
 | app | `id` v4; `name` unique | the name | P01 |
 | environment | `id` v4; (app, name) unique; `subnet` unique | Holds: its /24 (D021); `current_release_id` and `active_op_id`, both nullable, which switch together. P02 adds `standby_release_id`, `standby_op_id` and `standby_until`. P04 adds policy | P01 (`production` only) |

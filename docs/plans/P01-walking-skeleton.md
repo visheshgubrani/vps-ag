@@ -228,7 +228,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - an oversized upload, an escaping tar entry, and an unknown manifest field.
 - [x] P01-T06 Add status and logs
   Done when: C20 and C21 hold, including the size caps, cursor paging, `--grep`, and `--follow` ending cleanly on interrupt.
-- [ ] P01-T07 Install over ssh and on the server
+- [x] P01-T07 Install over ssh and on the server
   Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. The daemon listens on the API port stored in the server row, and rejects an invalid port override. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.
 - [ ] P01-T08 Measure the performance targets
   Done when: C24's three numbers are in the Log, with the command that measured each against 20 deployed copies of `examples/hello/`.
@@ -259,7 +259,7 @@ Checkpoint review of P01-T03 (99c1c9a), in a fresh context.
 - `internal/ops/runner.go` `Recover` — one failed orphan removal aborts boot, so the daemon crash-loops — log each failed removal and continue; only store errors stay fatal → P01-T09
 - `internal/ops` recovery tests — nothing proves a container of an `active_op_id` survives boot — add that fixture and assert it is kept (unit and integration) → P01-T09
 - `internal/cli/root.go` `versionCommand` — `kajo version` fails offline with exit 5 or 6 — keep it local; the client tests cover pinning and auth until `status` lands → P01-T09
-- `internal/daemon/config.go` `LoadConfig` — the API port comes from env or `:7443`, while the server row's port is never read, and a bad override is ignored — read the row in the daemon, reject a bad override → P01-T07 (install writes the port)
+- `internal/daemon/config.go` `LoadConfig` — the API port comes from env or `:7443`, while the server row's port is never read, and a bad override is ignored — read the row in the daemon, reject a bad override → P01-T07 (install writes the port) → fixed in P01-T07
 - `internal/ops/runner.go` `run`/`finish` — shutdown-time finishing had no deadline — 30 s timeout → fixed
 - `internal/ops/runner.go` `Start` — a missing environment became 500 `internal` — map it to `not_found` → fixed
 - `internal/ops/logs.go` `write` — op log write errors were dropped — stop writing and log the error once → fixed

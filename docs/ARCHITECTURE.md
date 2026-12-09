@@ -43,7 +43,7 @@ flowchart LR
 | `internal/ops` | operation runner: start under lock, steps, capped log files, SSE follow, boot recovery and routing restore |
 | `internal/deploy` | the deploy flow: upload checks and unpacking, builds, new containers, health checks, the release and route switch, removing previous containers |
 | `internal/observe` | status rows (container state, live health probe, served certificate, release, last deploy) and app logs (paging, caps, grep, follow) |
-| `internal/install` | the daemon's self-signed API cert and the owner token |
+| `internal/install` | turning a machine into a kajo server: read-only preflight, Docker from its apt repo, the binary, systemd units, state, the API cert and owner tokens |
 | `internal/daemon` | HTTPS API on 7443, token auth, per-IP lockout, SSE, process wiring |
 
 ## Glossary

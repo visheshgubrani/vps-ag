@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"uuid"
 )
 
@@ -46,4 +47,33 @@ func (s *Store) Server(ctx context.Context) (Server, error) {
 	}
 	srv.PublicIP = ip.String
 	return srv, nil
+}
+
+// SetAPIPort stores the port the daemon listens on.
+func (s *Store) SetAPIPort(ctx context.Context, port int) error {
+	if _, err := s.w.ExecContext(ctx, `UPDATE server SET api_port = ?`, port); err != nil {
+		return fmt.Errorf("set api port: %w", err)
+	}
+	return nil
+}
+
+// ReadAPIPort reads the stored API port without migrating or writing, so
+// preflight can run against an installed server and change nothing.
+func ReadAPIPort(ctx context.Context, path string) (int, error) {
+	q := url.Values{}
+	q.Set("mode", "ro")
+	q.Add("_pragma", "busy_timeout(5000)")
+	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
+	if err != nil {
+		return 0, fmt.Errorf("open state db: %w", err)
+	}
+	defer func() { _ = db.Close() }()
+	var port int
+	if err := db.QueryRowContext(ctx, `SELECT api_port FROM server LIMIT 1`).Scan(&port); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, ErrNotFound
+		}
+		return 0, fmt.Errorf("read api port: %w", err)
+	}
+	return port, nil
 }

@@ -46,9 +46,10 @@ linters:
             - "!**/internal/docker/**"
             - "!**/internal/cli/upload.go"
             - "!**/internal/cli/upload_test.go"
+            - "!**/internal/cli/server.go"
           deny:
             - pkg: os/exec$
-              desc: os/exec is allowed only in internal/install, internal/docker and the CLI source upload
+              desc: os/exec is allowed only in internal/install, internal/docker, the CLI source upload and the ssh bootstrap
         leaf:
           files:
             - "**/internal/api/**"

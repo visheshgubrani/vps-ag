@@ -1,0 +1,29 @@
+# A fresh Ubuntu 24.04 VPS: no Docker, no firewall, only sshd listening.
+-- file:etc/os-release --
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.1 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+UBUNTU_CODENAME=noble
+-- file:proc/meminfo --
+MemTotal:        4005036 kB
+MemFree:         2311224 kB
+MemAvailable:    3469180 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+-- run:uname -m --
+x86_64
+-- run:ss -Hltnp --
+LISTEN 0      4096         0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=771,fd=3))
+LISTEN 0      4096       127.0.0.53%lo:53      0.0.0.0:*    users:(("systemd-resolve",pid=402,fd=15))
+LISTEN 0      4096            [::]:22           [::]:*    users:(("sshd",pid=771,fd=4))
+-- run:ip -4 route show --
+default via 172.31.1.1 dev eth0 proto dhcp src 198.51.100.20 metric 100
+172.31.1.1 dev eth0 proto dhcp scope link src 198.51.100.20 metric 100
+-- run:iptables -S INPUT --
+-P INPUT ACCEPT
+-- want --
+docker:

@@ -22,6 +22,7 @@ const (
 	CodeSSHFailed         Code = "ssh_failed"
 	CodeUnsupportedOS     Code = "unsupported_os"
 	CodeDockerTooOld      Code = "docker_too_old"
+	CodeDockerUnavailable Code = "docker_unavailable"
 	CodePortsBusy         Code = "ports_busy"
 	CodeSubnetConflict    Code = "subnet_conflict"
 	CodeFirewallBlocks    Code = "firewall_blocks"
@@ -68,6 +69,7 @@ var codes = map[Code]codeInfo{
 	CodeSSHFailed:         {ExitConnection, http.StatusBadGateway},
 	CodeUnsupportedOS:     {ExitPreflight, http.StatusUnprocessableEntity},
 	CodeDockerTooOld:      {ExitPreflight, http.StatusUnprocessableEntity},
+	CodeDockerUnavailable: {ExitPreflight, http.StatusUnprocessableEntity},
 	CodePortsBusy:         {ExitPreflight, http.StatusUnprocessableEntity},
 	CodeSubnetConflict:    {ExitPreflight, http.StatusUnprocessableEntity},
 	CodeFirewallBlocks:    {ExitPreflight, http.StatusUnprocessableEntity},
@@ -113,6 +115,15 @@ type Error struct {
 	Message string   `json:"message"`
 	Hint    string   `json:"hint,omitzero"`
 	Next    []string `json:"next,omitempty"`
+	// Findings lists every problem when one check finds several, such as
+	// preflight (C3); Code is the first finding's.
+	Findings []Finding `json:"findings,omitempty"`
+}
+
+// Finding is one problem a check found.
+type Finding struct {
+	Code    Code   `json:"code"`
+	Message string `json:"message"`
 }
 
 // Errorf builds an *Error with a formatted message.

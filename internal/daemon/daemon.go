@@ -2,6 +2,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 
@@ -26,7 +28,11 @@ import (
 
 // Main runs the daemon with settings from the environment until ctx ends.
 func Main(ctx context.Context) error {
-	return Run(ctx, LoadConfig())
+	cfg, err := LoadConfig()
+	if err != nil {
+		return err
+	}
+	return Run(ctx, cfg)
 }
 
 // Run runs the daemon until ctx ends. App containers and Caddy are left
@@ -41,6 +47,14 @@ func Run(ctx context.Context, cfg Config) error {
 		return err
 	}
 	defer func() { _ = st.Close() }()
+	srvRow, err := st.Server(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return errors.New("this server is not installed: run `kajo server install` first")
+	}
+	if err != nil {
+		return err
+	}
+	port := cmp.Or(cfg.Port, srvRow.APIPort)
 
 	cert, err := tls.LoadX509KeyPair(filepath.Join(cfg.tlsDir(), install.CertFile), filepath.Join(cfg.tlsDir(), install.KeyFile))
 	if err != nil {
@@ -71,9 +85,10 @@ func Run(ctx context.Context, cfg Config) error {
 	obs := observe.New(observe.Config{Store: st, Docker: dk, Caddy: proxy, Logger: log})
 	apiServer := NewServer(ServerConfig{Store: st, Runner: runner, Deploys: deploys, Observe: obs, Logger: log, StateDir: cfg.StateDir})
 
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
+	listen := ":" + strconv.Itoa(port)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", listen)
 	if err != nil {
-		return fmt.Errorf("listen %s: %w", cfg.Listen, err)
+		return fmt.Errorf("listen %s: %w", listen, err)
 	}
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()

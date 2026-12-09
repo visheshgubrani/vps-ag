@@ -85,7 +85,7 @@ func (a *app) rootCommand() *cobra.Command {
 	}
 	root.PersistentFlags().BoolVar(&jsonOut, "json", false, "print results and errors as JSON")
 	root.CompletionOptions.HiddenDefaultCmd = true
-	root.AddCommand(a.versionCommand(), a.contextCommand(), a.deployCommand(), a.statusCommand(), a.logsCommand(), a.daemonCommand())
+	root.AddCommand(a.versionCommand(), a.contextCommand(), a.deployCommand(), a.statusCommand(), a.logsCommand(), a.serverCommand(), a.daemonCommand())
 	return root
 }
 

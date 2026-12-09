@@ -42,6 +42,9 @@ func (o *output) fail(err error) int {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "error: %s (%s)\n", apiErr.Message, apiErr.Code)
+	for _, f := range apiErr.Findings {
+		fmt.Fprintf(&b, "  - %s (%s)\n", f.Message, f.Code)
+	}
 	if apiErr.Hint != "" {
 		fmt.Fprintf(&b, "hint: %s\n", apiErr.Hint)
 	}
