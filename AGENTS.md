@@ -15,13 +15,14 @@ Stack: Go (one static binary for CLI, MCP server and daemon), Docker Engine API,
 
 ## Where things live
 One owner per concern; search before adding shared code.
-- API contract, error codes and exit codes, connection strings → `internal/api`
+- API contract, error codes and exit codes, connection strings, the `kajo.yaml` schema → `internal/api`
 - Secret wrapper type → `internal/secret`
-- CLI verbs, output, errors, contexts and the pinned API client → `internal/cli` (env only in `config.go`)
+- CLI verbs, output, errors, contexts, the pinned API client and the source upload → `internal/cli` (env only in `config.go`)
 - SQLite state, migrations and every query → `internal/store`
 - Docker Engine access, kajo's labels, network names and upstream aliases → `internal/docker`
 - Caddy config rendering, the Caddy container and the routing lock → `internal/caddy`
 - Operations, locks, op logs and boot recovery → `internal/ops`
+- Deploy flow (upload, build, health check, release and route switch) → `internal/deploy`
 - API cert and owner token creation → `internal/install`
 - Daemon HTTP server, TLS, token auth, rate limiting, SSE and wiring → `internal/daemon` (env only in `config.go`)
 - Patterns: a mutating endpoint calls `ops.Runner.Start` with a `store.NewOp`; the lock is the operation row. Every routing change goes through `caddy.Manager.Sync`, reading routes from the store inside it

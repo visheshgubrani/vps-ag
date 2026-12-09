@@ -1,0 +1,14 @@
+# kajo.yaml version 1. Every field but app, services and port is optional.
+version: 1
+app: hello
+services:
+  web:
+    build:
+      context: .            # directory sent to the build, relative to this file
+      dockerfile: Dockerfile  # relative to context
+    port: 8080              # the port the container listens on
+    health:
+      path: /               # GET must answer 2xx or 3xx
+      timeout: 60s
+    memory: 64M             # default 512M
+    # domains: [hello.example.com]   # default: https://web.hello.<ip>.sslip.io

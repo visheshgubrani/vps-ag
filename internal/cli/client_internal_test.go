@@ -14,8 +14,7 @@ import (
 	"github.com/visheshgubrani/kajo/internal/secret"
 )
 
-// No CLI verb calls the API until deploy and status exist, so the pinned
-// client is tested directly.
+// The pinned client is tested directly; deploy_test.go covers a verb over it.
 
 const clientTestToken = "kajo_client_test_token"
 

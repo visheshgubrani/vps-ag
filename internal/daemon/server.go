@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/visheshgubrani/kajo/internal/api"
+	"github.com/visheshgubrani/kajo/internal/deploy"
 	"github.com/visheshgubrani/kajo/internal/ops"
 	"github.com/visheshgubrani/kajo/internal/store"
 )
@@ -16,6 +17,7 @@ import (
 type Server struct {
 	store    *store.Store
 	runner   *ops.Runner
+	deploys  *deploy.Service
 	log      *slog.Logger
 	limiter  *failureLimiter
 	now      func() time.Time
@@ -26,6 +28,7 @@ type Server struct {
 type ServerConfig struct {
 	Store    *store.Store
 	Runner   *ops.Runner
+	Deploys  *deploy.Service
 	Logger   *slog.Logger
 	Now      func() time.Time
 	StateDir string
@@ -37,7 +40,7 @@ func NewServer(cfg ServerConfig) *Server {
 		cfg.Now = time.Now
 	}
 	return &Server{
-		store: cfg.Store, runner: cfg.Runner, log: cfg.Logger, now: cfg.Now, stateDir: cfg.StateDir,
+		store: cfg.Store, runner: cfg.Runner, deploys: cfg.Deploys, log: cfg.Logger, now: cfg.Now, stateDir: cfg.StateDir,
 		limiter: newFailureLimiter(maxTrackedPeers),
 	}
 }
@@ -46,6 +49,7 @@ func NewServer(cfg ServerConfig) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/server", s.serverInfo)
+	mux.HandleFunc("POST /v1/apps/{app}/envs/{env}/deploys", s.deployCreate)
 	mux.HandleFunc("GET /v1/ops/{id}", s.opGet)
 	mux.HandleFunc("GET /v1/ops/{id}/events", s.opEvents)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

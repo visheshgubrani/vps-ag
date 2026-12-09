@@ -18,6 +18,7 @@ import (
 
 	"github.com/visheshgubrani/kajo/internal/api"
 	"github.com/visheshgubrani/kajo/internal/daemon"
+	"github.com/visheshgubrani/kajo/internal/deploy"
 	"github.com/visheshgubrani/kajo/internal/docker"
 	"github.com/visheshgubrani/kajo/internal/install"
 	"github.com/visheshgubrani/kajo/internal/ops"
@@ -90,7 +91,8 @@ func newEnv(t *testing.T) *env {
 	wg.Go(func() { runner.Serve(runCtx) })
 	t.Cleanup(func() { cancel(); wg.Wait() })
 
-	srv := daemon.NewServer(daemon.ServerConfig{Store: st, Runner: runner, Logger: log, StateDir: dir})
+	deploys := deploy.New(deploy.Config{Store: st, Runner: runner, Logger: log, WorkDir: filepath.Join(dir, "builds"), MaxUpload: 1 << 20})
+	srv := daemon.NewServer(daemon.ServerConfig{Store: st, Runner: runner, Deploys: deploys, Logger: log, StateDir: dir})
 	ts := httptest.NewUnstartedServer(srv.Handler())
 	ts.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
 	ts.StartTLS()

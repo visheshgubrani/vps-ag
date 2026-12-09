@@ -68,6 +68,7 @@ type Operation struct {
 	Steps      []Step    `json:"steps"`
 	Error      *Error    `json:"error,omitzero"`
 	ReleaseID  string    `json:"release_id,omitzero"`
+	Result     *OpResult `json:"result,omitzero"`
 	Actor      Actor     `json:"actor"`
 	StartedAt  time.Time `json:"started_at"`
 	FinishedAt time.Time `json:"finished_at,omitzero"`
@@ -84,3 +85,24 @@ const (
 	EventLog = "log"
 	EventEnd = "end"
 )
+
+// ReleaseState is a release's lifecycle state (D025).
+type ReleaseState string
+
+// Release states. Only the deploy that created a release changes its state.
+const (
+	ReleasePending ReleaseState = "pending"
+	ReleaseHealthy ReleaseState = "healthy"
+	ReleaseFailed  ReleaseState = "failed"
+)
+
+// OpResult is what a finished operation produced.
+type OpResult struct {
+	// URLs are a deploy's routed addresses, one per host.
+	URLs []string `json:"urls,omitempty"`
+}
+
+// DeployAccepted is the body of a 202 from POST .../deploys.
+type DeployAccepted struct {
+	OpID string `json:"op_id"`
+}

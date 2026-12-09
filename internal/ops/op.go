@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 
@@ -36,6 +37,15 @@ func (o *Op) Step(ctx context.Context, name string) {
 // Logf appends a line to the operation's log.
 func (o *Op) Logf(format string, args ...any) {
 	o.log.write(o.runner.cfg.Now(), fmt.Sprintf(format, args...))
+}
+
+// SetResult records what the operation produced.
+func (o *Op) SetResult(ctx context.Context, res api.OpResult) error {
+	b, err := json.Marshal(res)
+	if err != nil {
+		return fmt.Errorf("encode result: %w", err)
+	}
+	return o.runner.cfg.Store.SetOpResult(ctx, o.ID, string(b))
 }
 
 func (o *Op) endSteps(ctx context.Context, state api.OpState) {

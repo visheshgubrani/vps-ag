@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"net"
@@ -46,8 +47,18 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 				s.log.Warn("record token use", "token_id", tok.ID, "err", err)
 			}
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, api.Actor{
+			TokenID: tok.ID, Name: tok.Name, Kind: tok.Kind,
+		})))
 	})
+}
+
+type actorKey struct{}
+
+// actorFrom returns the authenticated caller, as recorded on operations.
+func actorFrom(r *http.Request) api.Actor {
+	a, _ := r.Context().Value(actorKey{}).(api.Actor)
+	return a
 }
 
 var errInvalidToken = errors.New("invalid token")

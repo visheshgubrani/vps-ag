@@ -34,7 +34,8 @@ const (
 
 // Client talks to the Docker Engine API.
 type Client struct {
-	api *client.Client
+	api  *client.Client
+	host string
 }
 
 // New connects to the Docker Engine at host (for example unix:///var/run/docker.sock).
@@ -43,7 +44,7 @@ func New(host string) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("docker client: %w", err)
 	}
-	return &Client{api: c}, nil
+	return &Client{api: c, host: host}, nil
 }
 
 // Close releases the client's connections.

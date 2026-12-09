@@ -12,7 +12,8 @@ Each fact has one home (D023):
   - `tls/`;
   - `ops/<op-id>.log` (D020);
   - `keys/` (D018, from P03);
-  - `snapshots/` (D029).
+  - `snapshots/` (D029);
+  - `builds/`, holding each running deploy's unpacked upload; it is deleted when the deploy ends and emptied at daemon start.
 
 ## Unit of state
 The **environment** is the unit of state. Its network, lock, placement on a server, current release, runtime generation, routes, secrets and resources all hang off it (D004, D017).

@@ -35,12 +35,13 @@ flowchart LR
 | --- | --- |
 | `cmd/kajo` | the binary's entry point |
 | `internal/cli` | CLI verbs, flags, output, errors, exit codes, contexts file |
-| `internal/api` | API types, error codes with their exit and HTTP codes, connection strings (leaf) |
+| `internal/api` | API types, error codes with their exit and HTTP codes, connection strings, the `kajo.yaml` schema and its validation (leaf) |
 | `internal/secret` | `secret.Value`, which never prints its value; token generation and hashing (leaf) |
 | `internal/store` | SQLite state: connections, embedded migrations with snapshots, all queries, operation locks |
 | `internal/docker` | Docker Engine API client, kajo's object labels, app network names and upstream aliases |
 | `internal/caddy` | rendered Caddy config, the Caddy container, and the routing lock around every admin-API load |
 | `internal/ops` | operation runner: start under lock, steps, capped log files, SSE follow, boot recovery and routing restore |
+| `internal/deploy` | the deploy flow: upload checks and unpacking, builds, new containers, health checks, the release and route switch, removing previous containers |
 | `internal/install` | the daemon's self-signed API cert and the owner token |
 | `internal/daemon` | HTTPS API on 7443, token auth, per-IP lockout, SSE, process wiring |
 

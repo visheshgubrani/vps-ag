@@ -47,6 +47,9 @@ type Manager struct {
 	cfg    Config
 	client *http.Client
 	mu     sync.Mutex // the routing lock; taken after an environment lock
+	// ensureMu serializes Ensure, so concurrent deploys never race to
+	// create the container.
+	ensureMu sync.Mutex
 }
 
 // New returns a Manager with defaults filled in.
@@ -87,6 +90,8 @@ func (m *Manager) adminListen() string {
 // each network, and waits for the admin API. It never restarts a running
 // Caddy, so traffic keeps flowing across daemon restarts (C23).
 func (m *Manager) Ensure(ctx context.Context, networks []string) error {
+	m.ensureMu.Lock()
+	defer m.ensureMu.Unlock()
 	d := m.cfg.Docker
 	info, found, err := d.InspectContainer(ctx, m.cfg.Name)
 	if err != nil {

@@ -28,6 +28,7 @@ type Operation struct {
 	ErrorMessage string
 	Actor        api.Actor
 	ReleaseID    string
+	Result       string // JSON, or empty
 	StartedAt    time.Time
 	FinishedAt   time.Time
 }
@@ -189,7 +190,7 @@ type querier interface {
 const opColumns = `o.id, o.kind, coalesce(o.env_id, ''), coalesce(a.name, ''), coalesce(e.name, ''),
 	coalesce(o.lock_key, ''), o.state, o.steps, coalesce(o.error_code, ''), coalesce(o.error_message, ''),
 	coalesce(o.actor_token_id, ''), coalesce(o.actor_name, ''), coalesce(o.actor_kind, ''),
-	coalesce(o.release_id, ''), o.started_at, o.finished_at
+	coalesce(o.release_id, ''), coalesce(o.result, ''), o.started_at, o.finished_at
 	FROM operations o LEFT JOIN environments e ON e.id = o.env_id LEFT JOIN apps a ON a.id = e.app_id`
 
 func scanOp(row interface{ Scan(...any) error }) (Operation, error) {
@@ -199,7 +200,7 @@ func scanOp(row interface{ Scan(...any) error }) (Operation, error) {
 	var finished sql.NullInt64
 	err := row.Scan(&op.ID, &op.Kind, &op.EnvID, &op.App, &op.Env, &op.LockKey, &op.State, &steps,
 		&op.ErrorCode, &op.ErrorMessage, &op.Actor.TokenID, &op.Actor.Name, &op.Actor.Kind,
-		&op.ReleaseID, &started, &finished)
+		&op.ReleaseID, &op.Result, &started, &finished)
 	if err != nil {
 		return Operation{}, err
 	}
@@ -242,6 +243,14 @@ func (s *Store) SetOpSteps(ctx context.Context, id string, steps []api.Step) err
 	}
 	if _, err := s.w.ExecContext(ctx, `UPDATE operations SET steps = ? WHERE id = ?`, string(b), id); err != nil {
 		return fmt.Errorf("update steps: %w", err)
+	}
+	return nil
+}
+
+// SetOpResult records the operation's result, as JSON.
+func (s *Store) SetOpResult(ctx context.Context, id, result string) error {
+	if _, err := s.w.ExecContext(ctx, `UPDATE operations SET result = ? WHERE id = ?`, result, id); err != nil {
+		return fmt.Errorf("update operation result: %w", err)
 	}
 	return nil
 }

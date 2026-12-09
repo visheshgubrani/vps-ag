@@ -3,6 +3,7 @@ package ops
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"sync"
@@ -225,6 +226,12 @@ func toAPI(o store.Operation) api.Operation {
 	}
 	if o.ErrorCode != "" {
 		out.Error = &api.Error{Code: o.ErrorCode, Message: o.ErrorMessage}
+	}
+	if o.Result != "" {
+		var res api.OpResult
+		if err := json.Unmarshal([]byte(o.Result), &res); err == nil {
+			out.Result = &res
+		}
 	}
 	return out
 }

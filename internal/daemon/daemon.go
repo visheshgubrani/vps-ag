@@ -16,6 +16,7 @@ import (
 
 	"github.com/visheshgubrani/kajo/internal/api"
 	"github.com/visheshgubrani/kajo/internal/caddy"
+	"github.com/visheshgubrani/kajo/internal/deploy"
 	"github.com/visheshgubrani/kajo/internal/docker"
 	"github.com/visheshgubrani/kajo/internal/install"
 	"github.com/visheshgubrani/kajo/internal/ops"
@@ -60,7 +61,13 @@ func Run(ctx context.Context, cfg Config) error {
 	if err := ops.RestoreRouting(ctx, st, dk, proxy); err != nil {
 		log.Error("restore routing", "err", err)
 	}
-	apiServer := NewServer(ServerConfig{Store: st, Runner: runner, Logger: log, StateDir: cfg.StateDir})
+	// Uploads left by a deploy the previous daemon was running are stale.
+	_ = os.RemoveAll(cfg.buildsDir())
+	deploys := deploy.New(deploy.Config{
+		Store: st, Runner: runner, Docker: dk, Caddy: proxy, Logger: log,
+		WorkDir: cfg.buildsDir(), MaxUpload: cfg.MaxUploadBytes,
+	})
+	apiServer := NewServer(ServerConfig{Store: st, Runner: runner, Deploys: deploys, Logger: log, StateDir: cfg.StateDir})
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Listen)
 	if err != nil {

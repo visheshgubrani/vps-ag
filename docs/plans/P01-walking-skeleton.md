@@ -219,7 +219,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   - two apps that both have a `web` service, each routed to its own container;
   - the admin API unreachable from a container;
   - routes restored after Caddy restarts, including with the daemon stopped (C25).
-- [ ] P01-T05 Deploy a Dockerfile app
+- [x] P01-T05 Deploy a Dockerfile app
   Done when: C12–C17 and C26 hold. Integration tests cover:
   - `examples/hello/`;
   - a failed build, and a two-service app whose second service fails its health check, each leaving every previous container serving and no route switched; the health-check failure also leaves a `failed` release and the current release unchanged;

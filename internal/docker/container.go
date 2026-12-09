@@ -51,6 +51,8 @@ func (c *Client) RunContainer(ctx context.Context, spec ContainerSpec) (string, 
 	host := &container.HostConfig{
 		Memory:      spec.MemoryBytes,
 		OomScoreAdj: spec.OOMScoreAdj,
+		// Bounded logs, so a chatty app can't fill the disk.
+		LogConfig: container.LogConfig{Type: "json-file", Config: map[string]string{"max-size": "10m", "max-file": "3"}},
 	}
 	if spec.Restart {
 		host.RestartPolicy = container.RestartPolicy{Name: container.RestartPolicyUnlessStopped}
@@ -103,8 +105,12 @@ func (c *Client) RunContainer(ctx context.Context, spec ContainerSpec) (string, 
 type ContainerInfo struct {
 	ID        string
 	Running   bool
+	ExitCode  int
+	OOMKilled bool
 	StartedAt time.Time
 	Networks  []string
+	// IPs maps each attached network to the container's IPv4 address on it.
+	IPs map[string]netip.Addr
 }
 
 // InspectContainer returns a container's state; found is false if it doesn't exist.
@@ -120,11 +126,16 @@ func (c *Client) InspectContainer(ctx context.Context, name string) (info Contai
 	info.ID = ct.ID
 	if ct.State != nil {
 		info.Running = ct.State.Running
+		info.ExitCode, info.OOMKilled = ct.State.ExitCode, ct.State.OOMKilled
 		info.StartedAt, _ = time.Parse(time.RFC3339Nano, ct.State.StartedAt)
 	}
 	if ct.NetworkSettings != nil {
-		for n := range ct.NetworkSettings.Networks {
+		info.IPs = map[string]netip.Addr{}
+		for n, ep := range ct.NetworkSettings.Networks {
 			info.Networks = append(info.Networks, n)
+			if ep != nil {
+				info.IPs[n] = ep.IPAddress
+			}
 		}
 	}
 	return info, true, nil
