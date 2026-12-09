@@ -230,7 +230,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   Done when: C20 and C21 hold, including the size caps, cursor paging, `--grep`, and `--follow` ending cleanly on interrupt.
 - [x] P01-T07 Install over ssh and on the server
   Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. The daemon listens on the API port stored in the server row, and rejects an invalid port override. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.
-- [ ] P01-T08 Measure the performance targets
+- [x] P01-T08 Measure the performance targets
   Done when: C24's three numbers are in the Log, with the command that measured each against 20 deployed copies of `examples/hello/`.
 
 ## Acceptance
@@ -282,3 +282,10 @@ Measured by `go test -tags integration -run TestCaddyJoinsHundredAppNetworks -v 
 - 100 app networks created in 3.6 s;
 - Caddy started, joined all 100 and answered on its admin socket in 3.8–4.0 s;
 - Caddy memory with 100 networks and an empty config: 15–16 MB.
+
+### P01-T08 · 2026-12-09
+Measured by `scripts/measure-c24.sh <context> <ssh-target>` against an Ubuntu 24.04 VPS (x86_64, 4 GB RAM, Docker 29.10) with 21 apps: 20 copies of `examples/hello/` plus `hello`. The CLI ran on a laptop about 170 ms round trip away.
+- `status`, slowest of 5: 668 ms (target < 1 s). Server-side 100–120 ms, timed by curl on the server; the rest is three round trips (TCP, TLS, request).
+- `logs`, non-follow, slowest of 5: 645 ms (target < 1 s). Server-side 7–10 ms. `hello` writes no log lines, so these pages are empty.
+- Deploy overhead, worst of 20: 1.2 s (target < 30 s). Totals were 1.4–1.9 s, with cached builds taking 0.5–0.8 s.
+- Daemon RSS after 60 s idle: 24 MB (target < 50 MB).

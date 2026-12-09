@@ -10,6 +10,7 @@ Stack: Go (one static binary for CLI, MCP server and daemon), Docker Engine API,
 - Test one file: `go test ./<package>/ -run <TestName>`
 - Fast check: `make check` (read-only, offline; first run installs the pinned golangci-lint into `.bin/`)
 - Full check: `make check-full` (adds tidy, `make test-integration` on Linux Docker, govulncheck, `make dist`)
+- Measure C24 on a server: `scripts/measure-c24.sh <context> <ssh-target>` (deploys 20 apps)
 - Docs check: `python3 /home/akira/.claude/skills/clean-dev/scripts/check_docs.py .`
 - Phase diff: `python3 /home/akira/.claude/skills/clean-dev/scripts/phase_diff.py <phase>`
 
