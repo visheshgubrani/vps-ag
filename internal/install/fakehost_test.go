@@ -90,7 +90,13 @@ type fakeHost struct {
 	runs []string
 	// fail makes a changing command fail, keyed by its prefix.
 	fail map[string]string
+	// caddyDown makes the installed Caddy container not run.
+	caddyDown bool
+	// onRun sees each command before it runs.
+	onRun func(cmd string)
 }
+
+const caddyCheck = "docker inspect --format {{.State.Running}} kajo-caddy"
 
 // mutating are the programs (and prefixes) that change a machine.
 var mutating = []string{
@@ -112,6 +118,15 @@ func (h *fakeHost) Run(_ context.Context, name string, args ...string) (string, 
 	h.mu.Lock()
 	h.runs = append(h.runs, cmd)
 	h.mu.Unlock()
+	if h.onRun != nil {
+		h.onRun(cmd)
+	}
+	if cmd == caddyCheck {
+		if h.caddyDown {
+			return "false\n", nil
+		}
+		return "true\n", nil
+	}
 	if out, ok := h.f.runs[cmd]; ok {
 		return out, nil
 	}

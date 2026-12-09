@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -25,9 +24,10 @@ COPY start.sh /start.sh
 CMD ["sh", "/start.sh"]
 `
 
-// 500 short lines, 100 lines of about 1 KB, then one last line.
+// 2500 short lines, 100 lines of about 1 KB, then one last line: more than
+// the 1000 lines a tail-based reader would ever see.
 const logsStart = `i=0
-while [ $i -lt 500 ]; do echo "line $i"; i=$((i+1)); done
+while [ $i -lt 2500 ]; do echo "line $i"; i=$((i+1)); done
 long=$(head -c 1000 /dev/zero | tr '\0' 'x')
 i=0
 while [ $i -lt 100 ]; do echo "long $i $long"; i=$((i+1)); done
@@ -35,7 +35,7 @@ echo "last line"
 exec httpd -f -p 8080 -h /www
 `
 
-const totalLines = 601
+const totalLines = 2601
 
 func logsApp(e *itest.Env) {
 	dir := e.App("itest-logs", map[string]string{"Dockerfile": logsDockerfile, "start.sh": logsStart})
@@ -91,7 +91,7 @@ func TestLogsPageBackWithinCaps(t *testing.T) {
 	if len(all) != totalLines {
 		t.Fatalf("paged %d lines in %d calls, want %d", len(all), calls, totalLines)
 	}
-	for i := range 500 {
+	for i := range 2500 {
 		if want := "line " + strconv.Itoa(i); all[i].Line != want || all[i].Service != "web" {
 			t.Fatalf("line %d = %+v, want %q", i, all[i], want)
 		}
@@ -124,8 +124,17 @@ func TestLogsPageBackWithinCaps(t *testing.T) {
 	for _, l := range hundreds.Lines {
 		got = append(got, l.Line)
 	}
-	if strings.Join(got, ",") != "line 100,line 200,line 300,line 400" || hundreds.Cursor != "" {
+	var want []string
+	for i := 100; i < 2500; i += 100 {
+		want = append(want, "line "+strconv.Itoa(i))
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") || hundreds.Cursor != "" {
 		t.Errorf("grep = %v, cursor %q", got, hundreds.Cursor)
+	}
+	// A sparse grep finds a line 2500 lines back in one call.
+	sparse, err := e.Observe.Logs(t.Context(), req(observe.LogsRequest{Grep: regexp.MustCompile(`^line (7|2400)$`)}))
+	if err != nil || len(sparse.Lines) != 2 || sparse.Lines[0].Line != "line 7" || sparse.Cursor != "" {
+		t.Errorf("sparse grep = %+v, %v", sparse, err)
 	}
 	three, err := e.Observe.Logs(t.Context(), req(observe.LogsRequest{Lines: 3}))
 	if err != nil || len(three.Lines) != 3 || three.Lines[2].Line != "last line" {
@@ -202,59 +211,91 @@ func TestStatusShowsServicesAndDeploys(t *testing.T) {
 	}
 }
 
+// tickStart writes a burst of lines, then one line every 0.2 s.
 const tickStart = `httpd -p 8080 -h /www
+long=$(head -c 1000 /dev/zero | tr '\0' 'x')
+i=0
+while [ $i -lt 100 ]; do echo "WORD-burst $i $long"; i=$((i+1)); done
 i=0
 while true; do echo "WORD $i"; i=$((i+1)); sleep 0.2; done
 `
 
-func TestFollowStreamsAcrossDeploysAndStops(t *testing.T) {
-	e := itest.New(t, "follow")
-	files := map[string]string{"Dockerfile": logsDockerfile, "start.sh": strings.Replace(tickStart, "WORD", "tick", 1)}
-	dir := e.App("itest-tick", files)
-	e.MustDeploy(dir)
+// follow collects one Follow's lines until stopped.
+type follow struct {
+	lines chan string
+	stop  context.CancelFunc
+	done  chan error
+}
 
-	lines := make(chan string, 1000)
+func startFollow(t *testing.T, e *itest.Env, lines int) *follow {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
-	var wg sync.WaitGroup
-	var followErr error
-	wg.Go(func() {
-		followErr = e.Observe.Follow(ctx, observe.LogsRequest{App: "itest-tick", Env: "production", Lines: 5}, func(l api.AppLogLine) error {
-			lines <- l.Line
+	f := &follow{lines: make(chan string, 10000), stop: cancel, done: make(chan error, 1)}
+	go func() {
+		f.done <- e.Observe.Follow(ctx, observe.LogsRequest{App: "itest-tick", Env: "production", Lines: lines}, func(l api.AppLogLine) error {
+			f.lines <- l.Line
 			return nil
 		})
-	})
-	waitFor := func(prefix string, within time.Duration) {
-		t.Helper()
-		deadline := time.After(within)
-		for {
-			select {
-			case l := <-lines:
-				if strings.HasPrefix(l, prefix) {
-					return
-				}
-			case <-deadline:
-				t.Fatalf("no %q line within %s", prefix, within)
+	}()
+	return f
+}
+
+// until reads lines up to the first that starts with prefix and counts
+// those starting with countPrefix on the way.
+func (f *follow) until(t *testing.T, prefix, countPrefix string, within time.Duration) int {
+	t.Helper()
+	deadline := time.After(within)
+	n := 0
+	for {
+		select {
+		case l := <-f.lines:
+			if strings.HasPrefix(l, countPrefix) {
+				n++
 			}
+			if strings.HasPrefix(l, prefix) {
+				return n
+			}
+		case <-deadline:
+			t.Fatalf("no %q line within %s", prefix, within)
 		}
 	}
-	waitFor("tick", 10*time.Second)
+}
 
-	// A redeploy swaps the container; the stream follows it.
-	files["start.sh"] = strings.Replace(tickStart, "WORD", "tock", 1)
-	dir2 := e.App("itest-tick", files)
-	e.MustDeploy(dir2)
-	waitFor("tock", 30*time.Second)
+func TestFollowStreamsAcrossDeploysAndStops(t *testing.T) {
+	e := itest.New(t, "follow")
+	files := map[string]string{"Dockerfile": logsDockerfile, "start.sh": strings.ReplaceAll(tickStart, "WORD", "tick")}
+	e.MustDeploy(e.App("itest-tick", files))
+
+	// The backlog keeps the same budget as one logs call: 100 burst lines
+	// of 1 KB exceed 32 KB before 200 lines.
+	all := startFollow(t, e, 0)
+	if n := all.until(t, "tick ", "tick-burst", 10*time.Second); n == 0 || n > api.MaxLogBytes/1000 {
+		t.Errorf("backlog sent %d burst lines, want 1 to %d", n, api.MaxLogBytes/1000)
+	}
+	five := startFollow(t, e, 5)
+	if n := five.until(t, "tick ", "tick", 10*time.Second); n > 6 {
+		t.Errorf("--lines 5 backlog sent %d lines before the first live one", n-1)
+	}
+
+	// A redeploy swaps the container; both streams follow it, and the new
+	// generation's backlog keeps --lines.
+	files["start.sh"] = strings.ReplaceAll(tickStart, "WORD", "tock")
+	e.MustDeploy(e.App("itest-tick", files))
+	all.until(t, "tock ", "", 30*time.Second)
+	if n := five.until(t, "tock ", "tock-burst", 30*time.Second); n > 5 {
+		t.Errorf("--lines 5 sent %d of the new generation's burst", n)
+	}
 
 	// Interrupting ends Follow cleanly and promptly.
-	cancel()
-	done := make(chan struct{})
-	go func() { wg.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("Follow did not return after its context ended")
-	}
-	if followErr != nil {
-		t.Errorf("Follow returned %v after interrupt, want nil", followErr)
+	for _, f := range []*follow{all, five} {
+		f.stop()
+		select {
+		case err := <-f.done:
+			if err != nil {
+				t.Errorf("Follow returned %v after interrupt, want nil", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("Follow did not return after its context ended")
+		}
 	}
 }

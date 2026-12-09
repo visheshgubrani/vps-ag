@@ -59,6 +59,7 @@ func (s *Store) SetAPIPort(ctx context.Context, port int) error {
 
 // ReadAPIPort reads the stored API port without migrating or writing, so
 // preflight can run against an installed server and change nothing.
+// ErrNotFound means no port is stored.
 func ReadAPIPort(ctx context.Context, path string) (int, error) {
 	q := url.Values{}
 	q.Set("mode", "ro")
@@ -68,6 +69,14 @@ func ReadAPIPort(ctx context.Context, path string) (int, error) {
 		return 0, fmt.Errorf("open state db: %w", err)
 	}
 	defer func() { _ = db.Close() }()
+	// A DB without the server table was never set up: it stores no port.
+	var tables int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'server'`).Scan(&tables); err != nil {
+		return 0, fmt.Errorf("read api port: %w", err)
+	}
+	if tables == 0 {
+		return 0, ErrNotFound
+	}
 	var port int
 	if err := db.QueryRowContext(ctx, `SELECT api_port FROM server LIMIT 1`).Scan(&port); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

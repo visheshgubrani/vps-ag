@@ -69,8 +69,13 @@ func (r *Report) find(code api.Code, format string, args ...any) {
 // Preflight checks the machine before any change. It only reads.
 func Preflight(ctx context.Context, opt Options) (Report, error) {
 	opt = opt.withDefaults()
-	h := opt.Host
 	var r Report
+	port, err := resolvePort(ctx, opt)
+	if err != nil {
+		return r, err
+	}
+	opt.Port = port
+	h := opt.Host
 	if _, err := os.Stat(opt.path(stateDir, "state.db")); err == nil {
 		r.Reinstall = true
 	}

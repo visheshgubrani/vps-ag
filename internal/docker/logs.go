@@ -33,6 +33,7 @@ const maxLogLine = 16 << 10
 
 // Logs calls fn for each log line of container id, stdout and stderr in the
 // order Docker stored them, until the log ends (or, with Follow, ctx ends).
+// Since and Until are inclusive; Docker applies Tail before Until.
 // fn returning an error stops reading and returns it.
 func (c *Client) Logs(ctx context.Context, id string, opt LogOptions, fn func(LogLine) error) error {
 	o := client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Timestamps: true, Follow: opt.Follow}
@@ -57,10 +58,18 @@ func (c *Client) Logs(ctx context.Context, id string, opt LogOptions, fn func(Lo
 	}()
 	defer func() { _ = pr.Close() }()
 	r := bufio.NewReaderSize(pr, 64<<10)
+	var last time.Time
 	for {
 		line, err := readLine(r)
 		if len(line) > 0 {
-			if ferr := fn(parseLogLine(line)); ferr != nil {
+			l := parseLogLine(line)
+			// A line Docker gave no time keeps its predecessor's, so it
+			// stays in order; before any timed line it stays zero.
+			if l.Time.IsZero() {
+				l.Time = last
+			}
+			last = l.Time
+			if ferr := fn(l); ferr != nil {
 				return ferr
 			}
 		}

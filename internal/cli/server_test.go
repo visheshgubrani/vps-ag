@@ -212,6 +212,20 @@ func TestServerAddFailures(t *testing.T) {
 	}
 }
 
+func TestServerAddRejectsOptionLikeTargets(t *testing.T) {
+	t.Parallel()
+	ssh, dir := fakeSSH(t, localProbe)
+	for _, target := range []string{"-oProxyCommand=touch /tmp/pwned", "-G", ""} {
+		r := runCLI(t, serverEnv(t, ssh), "", "server", "add", target, "--json")
+		if e := decodeError(t, r.stdout); e.Code != api.CodeMissingFlag {
+			t.Errorf("%q: %+v", target, e)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "log")); err == nil {
+		t.Error("ssh ran for a rejected target")
+	}
+}
+
 func TestServerInstallNeedsRootAndValidFlags(t *testing.T) {
 	t.Parallel()
 	env := newEnv(t)

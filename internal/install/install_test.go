@@ -2,6 +2,7 @@ package install_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io/fs"
 	"maps"
@@ -18,6 +19,8 @@ import (
 	"github.com/visheshgubrani/kajo/internal/install"
 	"github.com/visheshgubrani/kajo/internal/secret"
 	"github.com/visheshgubrani/kajo/internal/store"
+
+	_ "modernc.org/sqlite"
 )
 
 func fakeBinary(t *testing.T, content string) string {
@@ -292,5 +295,90 @@ func TestFailedStepReportsTheCommand(t *testing.T) {
 	_, err := install.Install(t.Context(), opts(f.writeRoot(t), h, fakeBinary(t, "kajo")))
 	if err == nil || !strings.Contains(err.Error(), "Unable to locate package docker-ce") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// ownerTokens counts tokens without migrating, as an outside reader would.
+func ownerTokens(t *testing.T, db string) int {
+	t.Helper()
+	conn, err := sql.Open("sqlite", "file:"+db+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	var n int
+	if err := conn.QueryRowContext(t.Context(), `SELECT count(*) FROM tokens`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// The daemon applies migrations at its start, so a re-install stops it
+// before opening the DB, and a fresh install has nothing to stop.
+func TestReinstallStopsTheDaemonBeforeTouchingState(t *testing.T) {
+	t.Parallel()
+	f := loadFixture(t, "testdata/preflight/fresh-ubuntu.txt")
+	root := f.writeRoot(t)
+	h := &fakeHost{f: f}
+	if _, err := install.Install(t.Context(), opts(root, h, fakeBinary(t, "kajo"))); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(h.calls(), "systemctl stop kajo.service") {
+		t.Error("a fresh install stopped a daemon that wasn't there")
+	}
+	db := filepath.Join(root, "var/lib/kajo/state.db")
+	tokensAtStop := -1
+	h2 := &fakeHost{f: loadFixture(t, "testdata/preflight/reinstall.txt")}
+	h2.onRun = func(cmd string) {
+		if cmd == "systemctl stop kajo.service" {
+			tokensAtStop = ownerTokens(t, db)
+		}
+	}
+	if _, err := install.Install(t.Context(), opts(root, h2, fakeBinary(t, "kajo"))); err != nil {
+		t.Fatal(err)
+	}
+	if tokensAtStop != 1 || ownerTokens(t, db) != 2 {
+		t.Errorf("tokens when the daemon stopped = %d (want 1, state untouched), after = %d", tokensAtStop, ownerTokens(t, db))
+	}
+	calls := h2.calls()
+	if slices.Index(calls, "systemctl stop kajo.service") > slices.Index(calls, "systemctl restart kajo.service") {
+		t.Error("stopped after restarting")
+	}
+}
+
+func TestInstallFailsWhenCaddyDoesNotRun(t *testing.T) {
+	t.Parallel()
+	f := loadFixture(t, "testdata/preflight/fresh-ubuntu.txt")
+	h := &fakeHost{f: f, caddyDown: true}
+	_, err := install.Install(t.Context(), opts(f.writeRoot(t), h, fakeBinary(t, "kajo")))
+	if err == nil || !strings.Contains(err.Error(), "kajo-caddy") {
+		t.Errorf("err = %v, want the Caddy container named", err)
+	}
+}
+
+// An unreadable state DB stops the install instead of storing the default
+// port over the real one.
+func TestUnreadableStoredPortStopsInstall(t *testing.T) {
+	t.Parallel()
+	f := loadFixture(t, "testdata/preflight/reinstall.txt")
+	root := f.writeRoot(t)
+	db := filepath.Join(root, "var/lib/kajo/state.db")
+	if err := os.WriteFile(db, []byte("this is not a database, just 32+ bytes of text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := tree(t, root)
+	h := &fakeHost{f: f}
+	_, err := install.Install(t.Context(), opts(root, h, fakeBinary(t, "kajo")))
+	if err == nil || !strings.Contains(err.Error(), "stored API port") {
+		t.Fatalf("err = %v", err)
+	}
+	if m := h.mutations(); len(m) > 0 {
+		t.Errorf("changing commands ran: %q", m)
+	}
+	if after := tree(t, root); !maps.Equal(before, after) {
+		t.Error("files changed")
+	}
+	if _, err := install.Preflight(t.Context(), install.Options{Root: root, Host: h}); err == nil {
+		t.Error("preflight read the unreadable port")
 	}
 }

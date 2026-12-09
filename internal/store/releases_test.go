@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/visheshgubrani/kajo/internal/api"
@@ -127,5 +129,39 @@ func TestLastOpIsTheNewestOfItsKind(t *testing.T) {
 	}
 	if _, err := s.LastOp(t.Context(), "no-such-env", api.OpDeploy); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("unknown env: %v", err)
+	}
+}
+
+func TestReadAPIPort(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.db")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReadAPIPort(t.Context(), empty); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("empty DB: %v, want ErrNotFound", err)
+	}
+	garbage := filepath.Join(dir, "garbage.db")
+	if err := os.WriteFile(garbage, []byte("this is not a database, just 32+ bytes of text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ReadAPIPort(t.Context(), garbage); err == nil || errors.Is(err, store.ErrNotFound) {
+		t.Errorf("garbage DB: %v, want a read error", err)
+	}
+	path := filepath.Join(dir, "state.db")
+	st, err := store.Open(t.Context(), store.Options{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.EnsureServer(t.Context(), "box"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetAPIPort(t.Context(), 8443); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	if p, err := store.ReadAPIPort(t.Context(), path); err != nil || p != 8443 {
+		t.Errorf("installed DB: %d, %v", p, err)
 	}
 }

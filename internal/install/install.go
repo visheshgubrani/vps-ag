@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/visheshgubrani/kajo/internal/api"
+	"github.com/visheshgubrani/kajo/internal/caddy"
 	"github.com/visheshgubrani/kajo/internal/docker"
 	"github.com/visheshgubrani/kajo/internal/store"
 )
@@ -68,9 +69,6 @@ func (o Options) withDefaults() Options {
 	if !o.Pool.IsValid() {
 		o.Pool = netip.MustParsePrefix(DefaultNetworkPool)
 	}
-	if o.Port == 0 {
-		o.Port = storedPort(o)
-	}
 	if o.Progress == nil {
 		o.Progress = func(string) {}
 	}
@@ -87,12 +85,26 @@ func (o Options) path(parts ...string) string {
 	return filepath.Join(append([]string{o.Root}, parts...)...)
 }
 
-// storedPort reads the API port a previous install saved, without writing.
-func storedPort(o Options) int {
-	if p, err := store.ReadAPIPort(context.Background(), o.path(stateDir, "state.db")); err == nil && p > 0 {
-		return p
+// resolvePort returns the API port: the requested one, else the one a
+// previous install stored, read without writing. Only a server with no
+// stored port gets the default; an unreadable DB is an error, so a
+// re-install never writes the default over the real port.
+func resolvePort(ctx context.Context, o Options) (int, error) {
+	if o.Port != 0 {
+		return o.Port, nil
 	}
-	return DefaultAPIPort
+	db := o.path(stateDir, "state.db")
+	if _, err := os.Stat(db); errors.Is(err, fs.ErrNotExist) {
+		return DefaultAPIPort, nil
+	}
+	p, err := store.ReadAPIPort(ctx, db)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return DefaultAPIPort, nil
+	case err != nil:
+		return 0, fmt.Errorf("read the stored API port (pass --port to set it): %w", err)
+	}
+	return p, nil
 }
 
 // Result is a finished install. Connection holds the new owner token.
@@ -108,6 +120,11 @@ type Result struct {
 // Preflight runs first; if it finds anything, nothing changes.
 func Install(ctx context.Context, opt Options) (Result, error) {
 	opt = opt.withDefaults()
+	port, err := resolvePort(ctx, opt)
+	if err != nil {
+		return Result{}, err
+	}
+	opt.Port = port
 	opt.Progress("checking the server")
 	rep, err := Preflight(ctx, opt)
 	if err != nil {
@@ -157,6 +174,15 @@ func Install(ctx context.Context, opt Options) (Result, error) {
 		return res, err
 	}
 
+	// The daemon applies migrations at its start, so it must not be running
+	// while this process opens the DB. Stopping it leaves app containers and
+	// Caddy serving: they belong to Docker.
+	if rep.Reinstall {
+		opt.Progress("stopping the kajo daemon")
+		if _, err := h.Run(ctx, "systemctl", "stop", unitName); err != nil {
+			return res, err
+		}
+	}
 	opt.Progress("preparing state, certificate and owner token")
 	conn, srv, err := prepareState(ctx, opt)
 	if err != nil {
@@ -164,8 +190,6 @@ func Install(ctx context.Context, opt Options) (Result, error) {
 	}
 	res.ServerID, res.ServerName = srv.ID, srv.Name
 
-	// A restart replaces only the daemon: app containers and Caddy belong
-	// to Docker and keep serving.
 	opt.Progress("starting the kajo daemon")
 	if _, err := h.Run(ctx, "systemctl", "enable", unitName); err != nil {
 		return res, err
@@ -175,6 +199,12 @@ func Install(ctx context.Context, opt Options) (Result, error) {
 	}
 	if err := opt.Ready(ctx, conn.Port, conn.Pin); err != nil {
 		return res, fmt.Errorf("the daemon did not come up (see journalctl -u kajo): %w", err)
+	}
+	// The daemon answers only after starting Caddy, but a Caddy that
+	// failed is only logged, so check it.
+	out, err := h.Run(ctx, "docker", "inspect", "--format", "{{.State.Running}}", caddy.ContainerName)
+	if err != nil || strings.TrimSpace(out) != "true" {
+		return res, fmt.Errorf("the daemon runs but the %s container does not (see journalctl -u kajo)", caddy.ContainerName)
 	}
 	conn.Host = opt.PublicHost
 	if conn.Host == "" {
@@ -308,9 +338,13 @@ func prepareState(ctx context.Context, opt Options) (api.Connection, store.Serve
 	return api.Connection{Token: tok.Reveal(), Port: srv.APIPort, Pin: pin}, srv, nil
 }
 
+// readyTimeout covers a first boot: pulling the Caddy image and waiting for
+// its admin API before the daemon listens.
+const readyTimeout = 3 * time.Minute
+
 // waitDaemon dials the daemon on localhost until it presents the pinned key.
 func waitDaemon(ctx context.Context, port int, pin string) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, readyTimeout)
 	defer cancel()
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
 	var last error

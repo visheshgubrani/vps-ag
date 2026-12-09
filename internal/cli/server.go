@@ -185,6 +185,10 @@ func (a *app) serverAddCommand() *cobra.Command {
 }
 
 func (a *app) serverAdd(ctx context.Context, sshTarget, binary, ctxName string, f installFlags) error {
+	// ssh would read a leading dash as an option, such as -oProxyCommand.
+	if sshTarget == "" || strings.HasPrefix(sshTarget, "-") {
+		return api.Errorf(api.CodeMissingFlag, "invalid ssh target %q", sshTarget).WithHint("pass a host, user@host or an ssh-config alias")
+	}
 	s := sshSession{prog: a.env.SSH, target: sshTarget, stderr: a.env.Stderr}
 	host, err := s.hostname(ctx)
 	if err != nil {

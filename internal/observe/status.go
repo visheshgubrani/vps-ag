@@ -36,11 +36,17 @@ type Config struct {
 type Service struct {
 	cfg   Config
 	probe *http.Client
+	// readLogs reads one container's log; tests replace it.
+	readLogs func(ctx context.Context, id string, opt docker.LogOptions, fn func(docker.LogLine) error) error
 }
 
 // New returns an observer.
 func New(cfg Config) *Service {
-	return &Service{cfg: cfg, probe: deploy.NewProbeClient(probeTimeout)}
+	s := &Service{cfg: cfg, probe: deploy.NewProbeClient(probeTimeout)}
+	if cfg.Docker != nil {
+		s.readLogs = cfg.Docker.Logs
+	}
+	return s
 }
 
 // Status returns every app environment with its services, probed live.

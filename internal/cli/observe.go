@@ -198,27 +198,43 @@ func (a *app) followLogs(ctx context.Context, c *apiClient, path string) error {
 		return err
 	}
 	defer resp.Body.Close()
+	// handled marks errors of our own (decoding, writing), which are not
+	// the stream ending.
+	var handled error
 	err = readSSE(resp.Body, func(event string, data []byte) error {
 		if event != api.EventAppLog {
 			return nil
 		}
 		var l api.AppLogLine
 		if err := json.Unmarshal(data, &l); err != nil {
-			return fmt.Errorf("decode log line: %w", err)
+			handled = fmt.Errorf("decode log line: %w", err)
+			return handled
 		}
-		if a.out.json {
-			if err := json.MarshalWrite(a.out.stdout, l, jsontext.EscapeForHTML(false)); err != nil {
-				return err
-			}
-			_, err := io.WriteString(a.out.stdout, "\n")
-			return err
+		if err := a.writeLogLine(l); err != nil {
+			handled = fmt.Errorf("write log line: %w", err)
+			return handled
 		}
-		printLogLine(a.out.stdout, l)
 		return nil
 	})
-	if ctx.Err() != nil {
+	switch {
+	case ctx.Err() != nil:
 		return nil
+	case handled != nil:
+		return handled
 	}
 	// The daemon never ends a follow on its own; an end means it stopped.
 	return api.Errorf(api.CodeAPIUnreachable, "the log stream ended (%v)", err).WithHint("run the command again to resume")
+}
+
+// writeLogLine prints one followed line: NDJSON with --json, else text.
+func (a *app) writeLogLine(l api.AppLogLine) error {
+	if !a.out.json {
+		_, err := fmt.Fprintf(a.out.stdout, "%s %s | %s\n", l.Time.UTC().Format(timeLayout), l.Service, l.Line)
+		return err
+	}
+	if err := json.MarshalWrite(a.out.stdout, l, jsontext.EscapeForHTML(false)); err != nil {
+		return err
+	}
+	_, err := io.WriteString(a.out.stdout, "\n")
+	return err
 }

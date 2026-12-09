@@ -232,7 +232,7 @@ Imports flow: `cmd/kajo` → `internal/cli`, `internal/daemon` → `internal/dep
   Done when: C1–C8, C25 and the daemon part of C19 hold, including a re-install while the daemon is running. The daemon listens on the API port stored in the server row, and rejects an invalid port override. Preflight is tested against recorded fixtures of busy ports, firewalls and overlapping routes, and a failed preflight changes nothing.
 - [x] P01-T08 Measure the performance targets
   Done when: C24's three numbers are in the Log, with the command that measured each against 20 deployed copies of `examples/hello/`.
-- [ ] P01-T10 Fix review findings
+- [x] P01-T10 Fix review findings
   Done when: every finding that Review 2 routes to P01-T10 is fixed, each with a test.
 
 ## Acceptance

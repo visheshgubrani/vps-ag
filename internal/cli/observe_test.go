@@ -3,7 +3,9 @@ package cli_test
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -144,5 +146,42 @@ func TestLogsFollowEndsCleanlyOnInterrupt(t *testing.T) {
 	var l api.AppLogLine
 	if err := json.Unmarshal([]byte(first), &l); err != nil || l.Line != "tick 0" {
 		t.Errorf("first NDJSON line = %q, %v", first, err)
+	}
+}
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+// Only a stream that really ended is api_unreachable; our own decode and
+// write failures come back as themselves.
+func TestLogsFollowErrorsKeepTheirCause(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		body     string
+		stdout   io.Writer
+		wantCode int
+		wantErr  string
+	}{
+		"stream ends":    {body: "event: line\ndata: {\"service\":\"web\",\"line\":\"a\"}\n\n", stdout: io.Discard, wantCode: api.ExitConnection, wantErr: "api_unreachable"},
+		"bad line":       {body: "event: line\ndata: {not json\n\n", stdout: io.Discard, wantCode: api.ExitInternal, wantErr: "decode log line"},
+		"stdout is gone": {body: "event: line\ndata: {\"service\":\"web\",\"line\":\"a\"}\n\n", stdout: failWriter{}, wantCode: api.ExitInternal, wantErr: "write log line: broken pipe"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /v1/apps/hello/envs/production/logs", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, c.body)
+			})
+			env := fakeObserveDaemon(t, mux)
+			var errOut strings.Builder
+			env.Stdin, env.Stdout, env.Stderr = strings.NewReader(""), c.stdout, &errOut
+			code := cli.Run(t.Context(), []string{"logs", "hello", "--follow"}, env, nil)
+			if code != c.wantCode || !strings.Contains(errOut.String(), c.wantErr) {
+				t.Errorf("exit %d, stderr %q; want %d containing %q", code, errOut.String(), c.wantCode, c.wantErr)
+			}
+		})
 	}
 }
