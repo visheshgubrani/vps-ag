@@ -1,0 +1,32 @@
+# iptables drops by default and accepts ssh and the web ports.
+-- file:etc/os-release --
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.1 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+UBUNTU_CODENAME=noble
+-- file:proc/meminfo --
+MemTotal:        4005036 kB
+MemFree:         2311224 kB
+MemAvailable:    3469180 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+-- run:uname -m --
+x86_64
+-- run:ss -Hltnp --
+-- run:ufw status --
+Status: inactive
+-- run:iptables -S INPUT --
+-P INPUT DROP
+-A INPUT -i lo -j ACCEPT
+-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT
+-A INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+-- run:ip -4 route show --
+default via 172.31.1.1 dev eth0 proto dhcp src 198.51.100.20 metric 100
+172.31.1.1 dev eth0 proto dhcp scope link src 198.51.100.20 metric 100
+-- want --
+firewall_blocks: the host firewall (iptables) blocks port 7443

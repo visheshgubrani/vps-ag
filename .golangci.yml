@@ -1,0 +1,139 @@
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - gosec
+    - govet
+    - ineffassign
+    - noctx
+    - nolintlint
+    - sloglint
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        banned:
+          files: ["$all"]
+          deny:
+            - pkg: io/ioutil
+              desc: use io and os
+            - pkg: log$
+              desc: use log/slog with an injected logger
+            - pkg: github.com/pkg/errors
+              desc: use fmt.Errorf with %w
+            - pkg: github.com/google/uuid
+              desc: use the stdlib uuid package
+            - pkg: encoding/json$
+              desc: use encoding/json/v2
+            - pkg: github.com/stretchr/testify
+              desc: use testing and go-cmp
+        exec:
+          files:
+            - "$all"
+            - "!**/internal/install/**"
+            - "!**/internal/docker/**"
+            - "!**/internal/cli/upload.go"
+            - "!**/internal/cli/upload_test.go"
+            - "!**/internal/cli/ssh.go"
+          deny:
+            - pkg: os/exec$
+              desc: os/exec is allowed only in internal/install, internal/docker, the CLI source upload and the ssh bootstrap
+        leaf:
+          files:
+            - "**/internal/api/**"
+            - "**/internal/secret/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/visheshgubrani/kajo/internal
+              desc: api and secret are leaf packages
+        adapters:
+          files:
+            - "**/internal/docker/**"
+            - "**/internal/caddy/**"
+            - "**/internal/store/**"
+          deny:
+            - pkg: github.com/visheshgubrani/kajo/internal/deploy
+              desc: adapters do not import the flows above them
+            - pkg: github.com/visheshgubrani/kajo/internal/ops
+              desc: adapters do not import the flows above them
+            - pkg: github.com/visheshgubrani/kajo/internal/install
+              desc: adapters do not import the flows above them
+        no-cli:
+          files:
+            - "$all"
+            - "!**/cmd/kajo/**"
+            - "!**/internal/cli/**"
+          deny:
+            - pkg: github.com/visheshgubrani/kajo/internal/cli
+              desc: nothing imports internal/cli
+        no-daemon:
+          files:
+            - "$all"
+            - "!**/cmd/kajo/**"
+            - "!**/internal/daemon/**"
+          deny:
+            - pkg: github.com/visheshgubrani/kajo/internal/daemon
+              desc: nothing imports internal/daemon
+    errcheck:
+      exclude-functions:
+        - (io.ReadCloser).Close
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (*os.Root).Close
+        - (*database/sql.Rows).Close
+    exhaustive:
+      default-signifies-exhaustive: false
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^os\.(Getenv|LookupEnv|Environ)$
+          msg: environment variables are read only in internal/cli/config.go and internal/daemon/config.go
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: CLI output goes through the output owner in internal/cli
+        - pattern: ^os\.(Stdout|Stderr)$
+          msg: CLI output goes through the output owner in internal/cli
+        - pattern: ^print(ln)?$
+          msg: CLI output goes through the output owner in internal/cli
+    gosec:
+      excludes:
+        - G104 # unchecked errors are errcheck's job
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    sloglint:
+      no-mixed-args: true
+      no-global: all
+      key-naming-case: snake
+      msg-style: lowercased
+  exclusions:
+    rules:
+      - path: internal/(cli|daemon)/config\.go
+        linters: [forbidigo]
+        text: os\.(Getenv|LookupEnv)
+      - path: internal/cli/
+        linters: [forbidigo]
+        text: (fmt\.Print|os\.Std)
+      - path: internal/daemon/config\.go
+        linters: [forbidigo]
+        text: os\.Stdout
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/visheshgubrani/kajo

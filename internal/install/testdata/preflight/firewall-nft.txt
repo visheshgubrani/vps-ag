@@ -1,0 +1,39 @@
+# A native nftables config dropping input except ssh and http.
+-- file:etc/os-release --
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.1 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+UBUNTU_CODENAME=noble
+-- file:proc/meminfo --
+MemTotal:        4005036 kB
+MemFree:         2311224 kB
+MemAvailable:    3469180 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+-- run:uname -m --
+x86_64
+-- run:ss -Hltnp --
+-- run:iptables -S INPUT --
+-P INPUT ACCEPT
+-- run:nft list ruleset --
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state established,related accept
+		iif "lo" accept
+		tcp dport { 22, 80 } accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+	}
+}
+-- run:ip -4 route show --
+default via 172.31.1.1 dev eth0 proto dhcp src 198.51.100.20 metric 100
+172.31.1.1 dev eth0 proto dhcp scope link src 198.51.100.20 metric 100
+-- want --
+firewall_blocks: the host firewall (nftables) blocks port 443, 7443

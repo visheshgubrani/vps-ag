@@ -1,0 +1,50 @@
+# A kajo server: its daemon holds 7443, its Caddy 80 and 443, and its app
+# networks route inside the pool. None of that is a finding.
+-- file:etc/os-release --
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.1 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+ID=ubuntu
+ID_LIKE=debian
+UBUNTU_CODENAME=noble
+-- file:proc/meminfo --
+MemTotal:        4005036 kB
+MemFree:         2311224 kB
+MemAvailable:    3469180 kB
+SwapTotal:             0 kB
+SwapFree:              0 kB
+-- file:var/lib/kajo/state.db --
+-- run:uname -m --
+x86_64
+-- run:docker version --format {{.Server.Version}} --
+27.3.1
+-- run:docker buildx version --
+github.com/docker/buildx v0.17.1 257815a
+-- run:docker ps -q --
+5d2e1f0a9c8b
+7a6b5c4d3e2f
+-- run:ss -Hltnp --
+LISTEN 0      4096         0.0.0.0:80        0.0.0.0:*    users:(("docker-proxy",pid=1544,fd=7))
+LISTEN 0      4096         0.0.0.0:443       0.0.0.0:*    users:(("docker-proxy",pid=1560,fd=7))
+LISTEN 0      4096               *:7443            *:*    users:(("kajo",pid=1402,fd=9))
+-- run:docker ps --filter publish=80 --format {{.Names}} --
+kajo-caddy
+-- run:docker ps --filter publish=443 --format {{.Names}} --
+kajo-caddy
+-- run:ip -4 route show --
+default via 172.31.1.1 dev eth0 proto dhcp src 198.51.100.20 metric 100
+10.213.0.0/24 dev br-4c1a2b3d4e5f proto kernel scope link src 10.213.0.1
+10.213.1.0/24 dev br-9f8e7d6c5b4a proto kernel scope link src 10.213.1.1
+-- run:docker network ls -q --filter label=dev.kajo.managed=true --
+4c1a2b3d4e5f
+9f8e7d6c5b4a
+-- run:docker network inspect --format {{range .IPAM.Config}}{{.Subnet}} {{end}} 4c1a2b3d4e5f 9f8e7d6c5b4a --
+10.213.0.0/24
+10.213.1.0/24
+-- run:iptables -S INPUT --
+-P INPUT ACCEPT
+-- want --
+reinstall
+docker: 27.3.1
