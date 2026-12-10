@@ -20,7 +20,7 @@ Constraints:
 
 | ID | Phase | Status | Plan |
 | --- | --- | --- | --- |
-| P01 | Walking skeleton | approved | [plan](plans/P01-walking-skeleton.md) |
+| P01 | Walking skeleton | built | [plan](plans/P01-walking-skeleton.md) |
 | P02 | Releases and rollback | planned | — |
 | P03 | Image deploys | planned | — |
 | P04 | Env, secrets and environments | planned | — |
@@ -81,4 +81,6 @@ Outlines:
 - Firewall preflight reads ufw's default policy and app profiles, and iptables rules more precisely (P01 review, 2026-12-10)
 - `server add` shows the connection string when the API is unreachable after install (P01 review, 2026-12-10)
 - `server add` uploads the binary somewhere `noexec` can't block, and removes it if ssh drops (P01 review, 2026-12-10)
+- Write `docs/specs` for P01's shipped areas (install, deploy and routing, status and logs) and point PRODUCT.md at them (P01 close, 2026-12-10)
+- `server add` takes an identity file, or documents using ssh-agent or ssh config for one (P01 VPS test, 2026-12-10)
 - Check that Let's Encrypt rate limits on sslip.io don't block default URLs at scale; Caddy falls back to ZeroSSL (P01 design, 2026-12-06)

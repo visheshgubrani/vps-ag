@@ -322,3 +322,13 @@ Choices: all accepted. The 32 KB log cap counts log text, not the JSON envelope.
 
 ### Ready for review · 2026-12-10
 P01-T10 (db436bf) addresses the nine Review 2 findings routed to it, each with a test. Full check → pass. Docs check → 0 errors. The new 2601-line paging integration test fails on the old code (1000 lines). A re-install on a test VPS under a request loop stopped the daemon before touching state and dropped no requests.
+
+### Review 3 · 2026-12-10
+Waived by the user: P01-T10 (db436bf) was not verified in a fresh context. Its commit lists a test per Review 2 finding, and the full check passed.
+
+### Outcome · 2026-12-10
+Delivered: `kajo server add`/`server install`, `kajo deploy` of a Dockerfile app with HTTPS on sslip.io or its own domain, `kajo status` and bounded `kajo logs`, all with `--json`; C24 measured on a VPS. Verified P01-T09; P01-T10 verification waived.
+Specs: none; no C-item was tagged, so they stay in this plan (backlog: write the specs).
+Manual: pending: ports_busy with nginx, daemon restart under a curl loop, reboot, failed health check. A fresh install, deploy, status and logs, and a re-install under a curl loop ran on a test VPS without failures.
+Backlog: +2
+

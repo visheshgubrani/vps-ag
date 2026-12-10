@@ -36,6 +36,10 @@ One owner per concern; search before adding shared code.
 - The `kajo.yaml` schema changes → it stays backward compatible (D011).
 - A table or persisted file changes → update `docs/DATA-MODEL.md`; the migration follows D029.
 
+## Gotchas
+- Docker applies a logs `tail` before `until`, so paging back with both returns nothing past the newest lines; page by reading up to the cursor instead.
+- A re-install opens the state DB, which migrates: stop the daemon first, since it applies migrations at its start.
+
 ## Rules
 - Go code follows [docs/GO.md](docs/GO.md); `make check` enforces most of it.
 - Never write server IPs, usernames, key paths, tokens or secret values into docs, logs, commit messages or test fixtures.
